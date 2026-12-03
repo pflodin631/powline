@@ -20,9 +20,10 @@ GOLDEN = (39.7555, -105.2211)
 PARTIAL = {z.slug for z in select_zones(*GOLDEN, 110.0)}
 
 
-def test_catalog_is_unique_and_only_berthoud_is_verified() -> None:
+def test_catalog_is_unique_and_only_front_range_is_verified() -> None:
     assert len(ZONES) == 18 and len(BY_SLUG) == 18
-    assert {z.slug for z in ZONES if z.verified} == {"berthoud-pass"}
+    assert {z.slug for z in ZONES if z.verified} == {z.slug for z in ZONES if z.region == "front-range"}
+    assert len({z.slug for z in ZONES if z.verified}) == 7
     assert set(REGIONS) == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
     assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora east bowls"
 
