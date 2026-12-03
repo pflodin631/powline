@@ -80,7 +80,8 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
     elif suppress_a:
         plan, spot = "B", zone.plan_b
         aspects = spot.aspects
-        band = (min(zone.trailhead.elev_m, spot.elev_m), min(max(zone.trailhead.elev_m, spot.elev_m), TREELINE_M))
+        # min() keeps the band un-inverted when the trailhead is above Plan B
+        band = (min(zone.trailhead.elev_m, spot.elev_m), max(spot.elev_m, TREELINE_M))
     else:
         plan, spot = "A", zone.plan_a
         aspects = tuple(a for a in spot.aspects if a not in lee)
