@@ -56,6 +56,15 @@ Zone selection for `sync`, `rank`, `notify` and `outlook`: `--all` (every zone) 
 | `powline notify [day] [-r R \| --all]` | Telegram briefing (skipped if token/chat id unset) |
 | `powline log <zone> --date YYYY-MM-DD` | Post-tour log (asks four questions) to DuckDB + appended to the note |
 
+### Interpreting `rank` output
+
+- **Score bands:** `75+` is a prime storm cycle, `55–74` a solid tour, `<50` low-tide or wind-scoured. The practical
+  ceiling is ~85–90, because major storms usually trigger `CAIC 3` penalties.
+- **`72h SWE / depth`** is trailing SNOTEL ground truth (negative depth = settling). `Ridge wind` and `Plan` apply to
+  the target tour day.
+- **`SLAB`** means ridge winds `>25 mph` in an hour with snowfall (≥0.02 in) in that hour or the 6 h before, even if tour-day wind is lighter.
+  **`Safe aspect / band (ft)`** lists the non-wind-loaded aspects and elevation range for the recommended plan.
+
 Zone slugs by region:
 
 - `front-range`: `berthoud-pass loveland-pass jones-pass butler-gulch brainard-lake hidden-valley cameron-pass`
@@ -78,8 +87,7 @@ Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Ra
   CAIC 4-5 gives **NO TOUR**. Ridge wind (80 m) > 25 mph during or within 6 h after snowfall raises a wind-slab
   flag; if every Plan A aspect is then wind-loaded, Plan A is suppressed too.
 - Stale data is flagged, not hidden: forecast cache older than 12 h, SNOTEL older than 48 h, expired CAIC rating.
-- The AWDB station endpoint ignores its `stateCode`/`networkCode` filters, so powline filters CO/SNTL itself.
-  The nearest station above 9,000 ft within 40 km is cached per zone on first sync.
+- The nearest station above 9,000 ft within 40 km is cached per zone on first sync.
 
 ## Weekly timer (Thursday 18:00 Mountain, systemd user units)
 
@@ -92,7 +100,6 @@ Description=powline Saturday briefing
 [Service]
 Type=oneshot
 WorkingDirectory=%h/powline
-ExecStart=/usr/bin/env uv run powline sync
 ExecStart=/usr/bin/env uv run powline notify saturday
 ```
 
