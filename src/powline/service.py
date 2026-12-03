@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import httpx
 
@@ -44,7 +44,6 @@ async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequ
     for z, (_, raw) in zip(zones, results, strict=True):
         db.save_forecast(z.slug, raw, now)
     log.append(f"Open-Meteo: {len(results)} zones")
-    db.set_synced(now.replace(tzinfo=DENVER).astimezone(UTC))
     return log
 
 
@@ -52,18 +51,17 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
     """Score every zone from cached data, best first. Raises NoData if never synced."""
     features = db.load_caic()
     aware = now.replace(tzinfo=DENVER)
-    synced = db.synced_at()
-    stale = synced is None or aware - synced > timedelta(hours=12)
     out: list[Assessment] = []
     for z in zones:
-        fc = db.load_forecast(z.slug)
-        if fc is None:
+        cached = db.load_forecast(z.slug)
+        if cached is None:
             continue
+        fc, fetched = cached
         hit = match_caic(features, z.trailhead.lon, z.trailhead.lat)
         st = db.station_for(z.slug)
         tel = snotel_summary(db.load_obs(st[0])) if st else None
         props = hit.properties if hit else None
-        warn = [STALE_FORECAST] if stale else []
+        warn = [STALE_FORECAST] if now - fetched > timedelta(hours=12) else []
         if props and props.end_date and props.end_date < aware:
             props, warn = None, [EXPIRED, *warn]  # fail closed: treated as no rating
         if tel and now.date() - tel.as_of > timedelta(days=2):

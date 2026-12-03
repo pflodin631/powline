@@ -85,7 +85,7 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
     else:
         plan, spot = "A", zone.plan_a
         aspects = tuple(a for a in spot.aspects if a not in lee)
-        band = (zone.trailhead.elev_m, spot.elev_m)
+        band = (min(zone.trailhead.elev_m, spot.elev_m), max(zone.trailhead.elev_m, spot.elev_m))
         if not aspects:  # loading is below slab-risk level here, but nothing is unloaded
             aspects = spot.aspects
             flags.append("Every Plan A aspect is wind-loaded: no unloaded option, assess slabs carefully")
