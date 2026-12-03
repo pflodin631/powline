@@ -130,3 +130,35 @@ def test_telegram_errors_never_print_the_token(env: Path, monkeypatch: pytest.Mo
     respx.post(TG).mock(side_effect=httpx.ConnectError("cannot reach bott0k"))
     r = runner.invoke(app, ["notify"])
     assert r.exit_code == 1 and "network error" in r.output and "t0k" not in r.output
+
+
+@respx.mock
+def test_notify_preview_is_clean_plain_text_cards(env: Path) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    r = runner.invoke(app, ["notify"], env={"COLUMNS": "240"})
+    assert "<b>" not in r.output and "<code>" not in r.output and "&lt;" not in r.output
+    assert "1. " in r.output and "CAIC " in r.output and " mph " in r.output and "|" not in r.output
+    assert '+0.0"' not in r.output and '-3.0"' not in r.output
+
+
+@respx.mock
+def test_telegram_sends_escaped_html(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t0k")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+    tg = respx.post(TG).respond(json={"ok": True})
+    assert runner.invoke(app, ["notify"]).exit_code == 0
+    body = tg.calls[0].request.content
+    assert b'"parse_mode":"HTML"' in body.replace(b" ", b"") and b"<b>1." in body and b"<30" not in body
+
+
+@respx.mock
+def test_outlook_table_has_no_scores_or_plans(env: Path) -> None:
+    mock_all()  # no sync needed: outlook fetches live
+    r = runner.invoke(app, ["outlook"], env={"COLUMNS": "200"})
+    assert r.exit_code == 0, r.output
+    assert "Days 5-10 snow" in r.output and "Berthoud Pass" in r.output
+    assert "Plan" not in r.output.replace("no scoring", "") and "Score" not in r.output
+    assert respx.calls.last.request.url.params["forecast_days"] == "10"

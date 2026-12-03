@@ -71,6 +71,7 @@ class Storm:
     wind_from_deg: float
     max_wind_mph: float
     slab_risk: bool
+    window_in: float = 0.0  # forecast snowfall from now to tour day 16:00
 
 
 def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
@@ -81,6 +82,8 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
     idx = [i for i, t in enumerate(h.time) if t0 <= t <= max(t1, now)]
     past = [i for i in idx if h.time[i] <= now]
     fwd = [i for i in idx if now < h.time[i] <= now + timedelta(hours=48)]
+
+    win = [i for i in idx if now < h.time[i] <= t1]
 
     def snow(ix: Sequence[int]) -> float:
         return round(math.fsum(fin(h.snowfall[i] for i in ix)), 1)
@@ -125,6 +128,7 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
         wind_from_deg=round(wind_dir),
         max_wind_mph=round(max((s for _, s in ws), default=0.0), 1),
         slab_risk=slab,
+        window_in=snow(win),
     )
 
 

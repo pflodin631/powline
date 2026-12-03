@@ -1,11 +1,12 @@
 """Orchestration: sync upstream data into DuckDB, assess zones from the cache."""
 
 import asyncio
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
 import httpx
 
-from .analysis import match_caic, snotel_summary, storm_summary
+from .analysis import fin, match_caic, snotel_summary, storm_summary
 from .db import DB
 from .models import DENVER
 from .scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
@@ -81,3 +82,33 @@ def next_weekday(name: str, today: date) -> date:
     except ValueError:
         raise ValueError(f"unknown day {name!r}; use a weekday name like 'saturday'") from None
     return today + timedelta(days=(target - today.weekday()) % 7)
+
+
+@dataclass(frozen=True)
+class Outlook:
+    zone: str
+    snow_5d: float
+    snow_d5_10: float
+    gust_5d: float
+    gust_d5_10: float
+
+
+async def fetch_outlook(client: httpx.AsyncClient, now: datetime) -> list[Outlook]:
+    """Live 10-day Open-Meteo totals per zone, split at +5 days. Not cached, never scored."""
+    results = await asyncio.gather(*(fetch_forecast(client, z, days=10) for z in ZONES))
+    cut, end = now + timedelta(days=5), now + timedelta(days=10)
+    out: list[Outlook] = []
+    for z, (fc, _) in zip(ZONES, results, strict=True):
+        h = fc.hourly
+        a = [i for i, t in enumerate(h.time) if now < t <= cut]
+        b = [i for i, t in enumerate(h.time) if cut < t <= end]
+        out.append(
+            Outlook(
+                z.name,
+                round(sum(fin(h.snowfall[i] for i in a)), 1),
+                round(sum(fin(h.snowfall[i] for i in b)), 1),
+                max(fin(h.wind_gusts_10m[i] for i in a), default=0.0),
+                max(fin(h.wind_gusts_10m[i] for i in b), default=0.0),
+            )
+        )
+    return out

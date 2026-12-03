@@ -12,7 +12,7 @@ from .analysis import compass
 from .config import Settings
 from .db import DB
 from .scoring import Assessment
-from .service import NoData, assess_all, next_weekday, run_sync
+from .service import NoData, Outlook, assess_all, fetch_outlook, next_weekday, run_sync
 from .sources import now_local
 from .zones import BY_SLUG
 
@@ -132,7 +132,33 @@ def notify(day: str = "saturday") -> None:
         status = f"HTTP {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else "network error"
         err.print(f"Telegram failed: {status}")
         raise typer.Exit(1) from None
-    console.print("Sent to Telegram." if sent else "Telegram not configured; message was:\n" + text)
+    console.print("Sent to Telegram." if sent else "Telegram not configured; message was:\n" + briefing.plain(text))
+
+
+@app.command()
+def outlook() -> None:
+    """10-day snow/gust totals per zone (no scores or plans: CAIC only covers 24-48h)."""
+    import asyncio
+
+    async def go() -> list[Outlook]:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            return await fetch_outlook(client, now_local())
+
+    try:
+        rows = asyncio.run(go())
+    except (httpx.HTTPError, ValueError) as e:
+        console.print(f"[red]outlook failed:[/red] {e}")
+        raise typer.Exit(1) from None
+    t = Table(title="Snow outlook (forecast only: no CAIC rating, no scoring)")
+    for col in ("Zone", "Next 5d snow", "Days 5-10 snow", "Peak gust 5d", "Peak gust 5-10d"):
+        t.add_column(col, justify="left" if col == "Zone" else "right")
+    for o in rows:
+        big = " [bold cyan]*[/bold cyan]" if o.snow_d5_10 >= 6 else ""
+        t.add_row(
+            o.zone, f'{o.snow_5d:.1f}"', f'{o.snow_d5_10:.1f}"{big}', f"{o.gust_5d:.0f} mph", f"{o.gust_d5_10:.0f} mph"
+        )
+    console.print(t)
+    console.print('* = 6"+ in days 5-10: watch for a storm window. Re-check CAIC once it is within 48h.')
 
 
 @app.command()

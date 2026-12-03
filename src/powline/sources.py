@@ -102,7 +102,7 @@ async def fetch_snotel(client: httpx.AsyncClient, triplets: Sequence[str], today
     return out
 
 
-async def fetch_forecast(client: httpx.AsyncClient, zone: Zone) -> tuple[Forecast, str]:
+async def fetch_forecast(client: httpx.AsyncClient, zone: Zone, days: int = 7) -> tuple[Forecast, str]:
     params = {
         "latitude": str(zone.trailhead.lat),
         "longitude": str(zone.trailhead.lon),
@@ -113,7 +113,7 @@ async def fetch_forecast(client: httpx.AsyncClient, zone: Zone) -> tuple[Forecas
         "temperature_unit": "fahrenheit",
         "timezone": "America/Denver",
         "past_days": "3",
-        "forecast_days": "7",
+        "forecast_days": str(days),
     }
     body = await _get(client, OPEN_METEO_URL, params)
     return Forecast.model_validate_json(body), body.decode()

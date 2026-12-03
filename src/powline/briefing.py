@@ -1,5 +1,7 @@
 """Markdown briefing, GPX export, check-in SMS and Telegram text."""
 
+import html
+import re
 from datetime import date, datetime, timedelta
 
 import gpxpy.gpx
@@ -166,16 +168,41 @@ def alert_lines(rows: list[Assessment]) -> list[str]:
     return [f"⚠ {f}: {', '.join(z) if len(z) < len(rows) else 'all zones'}" for f, z in by.items()]
 
 
+def _e(x: str) -> str:
+    return html.escape(x, quote=False)
+
+
+def plain(text: str) -> str:
+    """Telegram HTML -> readable plain text for the console preview."""
+    return html.unescape(re.sub(r"</?(b|code)>", "", text))
+
+
+def _card(i: int, a: Assessment) -> list[str]:
+    s, lvl = a.storm, a.danger_label
+    caic = f"CAIC {lvl.split()[0]} {lvl.split()[1][:3]}" if lvl[0].isdigit() else lvl
+    swe = a.tel.swe[2] if a.tel else None
+    snow = [f'{swe:+.1f}" SWE'] if swe else []  # omit None and 0.0
+    if s.window_in:
+        snow.append(f'+{s.window_in:.0f}" fcst')
+    stats = [caic, f"{s.wind_mph:.0f} mph {compass(s.wind_from_deg)}", *snow]
+    lines = [
+        f"<b>{i}. {_e(a.zone.name)} ({a.score:.0f})</b> · <code>{_e(a.line_label)}</code>",
+        "   " + " · ".join(stats),
+    ]
+    warn = (["Wind slab (>25 mph during/after snowfall)"] if s.slab_risk else []) + [
+        f for f in a.flags if "suppressed" in f and "wind" not in f.lower()
+    ]
+    if warn:
+        lines.append("   ⚠️ " + _e("; ".join(warn)) + {"B": " → Plan B", "NONE": " → no tour"}.get(a.plan, ""))
+    return lines
+
+
 def telegram_text(rows: list[Assessment], tour: date, top: int = 3) -> str:
-    lines = [f"powline: {tour:%a %Y-%m-%d}", *alert_lines(rows)]
+    """Telegram parse_mode=HTML message (all dynamic text escaped)."""
+    lines = [f"<b>powline: {tour:%a %Y-%m-%d}</b>", *map(_e, alert_lines(rows))]
     for i, a in enumerate(rows[:top], 1):
-        d = a.tel.depth[2] if a.tel else None
-        lines.append(
-            f"{i}. {a.zone.name} {a.score:.0f}/100 | CAIC {a.danger_label} | 72h {fmt(d)} | "
-            f"wind {a.storm.wind_mph:.0f} mph {compass(a.storm.wind_from_deg)} | {a.line_label}"
-        )
-        lines += [f"   ! {f}" for f in a.flags if "suppressed" in f or "wind-slab" in f]
-    lines.append("Check CAIC before you go. Plan B = sheltered <30° fallback (verify terrain).")
+        lines += _card(i, a)
+    lines.append(_e("Check CAIC before you go. Plan B = sheltered <30° fallback (verify terrain)."))
     return "\n".join(lines)
 
 
@@ -185,7 +212,7 @@ def send_telegram(s: Settings, text: str) -> bool:
         return False
     r = httpx.post(
         f"https://api.telegram.org/bot{s.telegram_bot_token}/sendMessage",
-        json={"chat_id": s.telegram_chat_id, "text": text},
+        json={"chat_id": s.telegram_chat_id, "text": text, "parse_mode": "HTML"},
         timeout=15,
     )
     r.raise_for_status()
