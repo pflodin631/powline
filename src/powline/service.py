@@ -1,6 +1,7 @@
 """Orchestration: sync upstream data into DuckDB, assess zones from the cache."""
 
 import asyncio
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
@@ -11,21 +12,21 @@ from .db import DB
 from .models import DENVER
 from .scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
 from .sources import fetch_caic, fetch_forecast, fetch_snotel, fetch_stations, nearest_station
-from .zones import ZONES
+from .zones import ZONES, Zone
 
 
 class NoData(Exception):
     pass
 
 
-async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime) -> list[str]:
+async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequence[Zone] = ZONES) -> list[str]:
     """Fetch everything and snapshot it. Returns human-readable log lines."""
     log: list[str] = []
     features = await fetch_caic(client)
     db.save_caic(features, now)
     log.append(f"CAIC: {len(features)} zone polygons")
 
-    new = [z for z in ZONES if not db.station_known(z.slug)]
+    new = [z for z in zones if not db.station_known(z.slug)]
     if new:  # resolve each zone's station once; "none nearby" is cached too
         stations = await fetch_stations(client)
         for z in new:
@@ -33,28 +34,28 @@ async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime) -> list[str
             db.save_station(z.slug, st)
             if st is None:
                 log.append(f"SNOTEL: no station near {z.name}")
-    triplets = sorted({s[0] for z in ZONES if (s := db.station_for(z.slug))})
+    triplets = sorted({s[0] for z in zones if (s := db.station_for(z.slug))})
     if triplets:
         for triplet, obs in (await fetch_snotel(client, triplets, now.date())).items():
             db.save_obs(triplet, obs)
         log.append(f"SNOTEL: {len(triplets)} stations")
 
-    results = await asyncio.gather(*(fetch_forecast(client, z) for z in ZONES))
-    for z, (_, raw) in zip(ZONES, results, strict=True):
+    results = await asyncio.gather(*(fetch_forecast(client, z) for z in zones))
+    for z, (_, raw) in zip(zones, results, strict=True):
         db.save_forecast(z.slug, raw, now)
     log.append(f"Open-Meteo: {len(results)} zones")
     db.set_synced(now.replace(tzinfo=DENVER).astimezone(UTC))
     return log
 
 
-def assess_all(db: DB, tour: date, now: datetime) -> list[Assessment]:
+def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES) -> list[Assessment]:
     """Score every zone from cached data, best first. Raises NoData if never synced."""
     features = db.load_caic()
     aware = now.replace(tzinfo=DENVER)
     synced = db.synced_at()
     stale = synced is None or aware - synced > timedelta(hours=12)
     out: list[Assessment] = []
-    for z in ZONES:
+    for z in zones:
         fc = db.load_forecast(z.slug)
         if fc is None:
             continue
@@ -93,12 +94,12 @@ class Outlook:
     gust_d5_10: float
 
 
-async def fetch_outlook(client: httpx.AsyncClient, now: datetime) -> list[Outlook]:
+async def fetch_outlook(client: httpx.AsyncClient, now: datetime, zones: Sequence[Zone] = ZONES) -> list[Outlook]:
     """Live 10-day Open-Meteo totals per zone, split at +5 days. Not cached, never scored."""
-    results = await asyncio.gather(*(fetch_forecast(client, z, days=10) for z in ZONES))
+    results = await asyncio.gather(*(fetch_forecast(client, z, days=10) for z in zones))
     cut, end = now + timedelta(days=5), now + timedelta(days=10)
     out: list[Outlook] = []
-    for z, (fc, _) in zip(ZONES, results, strict=True):
+    for z, (fc, _) in zip(zones, results, strict=True):
         h = fc.hourly
         a = [i for i, t in enumerate(h.time) if now < t <= cut]
         b = [i for i, t in enumerate(h.time) if cut < t <= end]

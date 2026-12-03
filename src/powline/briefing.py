@@ -75,6 +75,9 @@ def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     )
 
 
+UNVERIFIED = "- **Unverified zone:** check the .gpx pins on CalTopo before touring; coordinates are approximate seeds."
+
+
 def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     z, c, t, w = a.zone, a.caic, a.tel, a.storm
     b = "\n".join
@@ -119,6 +122,7 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             f"- Turnaround: {z.turnaround} MT (hard)",
             f"- Overdue alarm: {overdue_at(a, tour):%H:%M} MT",
             f"- Parking: {z.parking}",
+            *([] if z.verified else [UNVERIFIED]),
             "",
             "## Mines ORC rental checklist",
             *[f"- [ ] {x}" for x in RENTALS],

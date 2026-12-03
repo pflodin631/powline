@@ -1,0 +1,56 @@
+from pathlib import Path
+
+import pytest
+import respx
+from typer.testing import CliRunner
+
+from powline.cli import app
+from powline.zones import BY_SLUG, REGIONS, ZONES, Zone, select_zones
+
+from .test_cli import fixed_clock, mock_all  # noqa: F401
+
+runner = CliRunner()
+GOLDEN = (39.7555, -105.2211)
+
+
+def test_catalog_is_unique_and_only_berthoud_is_verified() -> None:
+    assert len(ZONES) == 18 and len(BY_SLUG) == 18
+    assert {z.slug for z in ZONES if z.verified} == {"berthoud-pass"}
+    assert set(REGIONS) == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
+    assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora east bowls"
+
+
+def test_home_radius_region_and_all() -> None:
+    near = {z.slug for z in select_zones(*GOLDEN, 110.0)}
+    assert {"berthoud-pass", "butler-gulch", "vail-pass"} <= near and "wolf-creek-pass" not in near
+    assert {z.slug for z in select_zones(*GOLDEN, 110.0, region="san-juans")} == {
+        "red-mountain-pass", "molas-pass", "wolf-creek-pass"
+    }  # fmt: skip
+    assert len(select_zones(*GOLDEN, 1.0, everything=True)) == 18
+    assert select_zones(*GOLDEN, 1.0) == ()
+
+
+@respx.mock
+def test_cli_filters_sync_and_rank(env: Path, fixed_clock: None) -> None:  # noqa: F811
+    mock_all()
+    r = runner.invoke(app, ["sync"])
+    assert f"Open-Meteo: {len(select_zones(*GOLDEN, 110.0))} zones" in r.output
+    assert runner.invoke(app, ["sync", "--all"]).exit_code == 0
+    out = runner.invoke(app, ["rank", "--region", "sawatch"]).output
+    assert "Monarch" in out and "Berthoud" not in out
+    assert runner.invoke(app, ["rank", "--region", "nope"]).exit_code != 0
+
+
+@respx.mock
+def test_plan_flags_unverified_zone(env: Path, fixed_clock: None) -> None:  # noqa: F811
+    mock_all()
+    runner.invoke(app, ["sync", "--all"])
+    args = ["--date", "2026-12-05", "--partner", "Alex"]
+    assert "Unverified zone" in runner.invoke(app, ["plan", "monarch-pass", *args]).output
+    assert "Unverified zone" not in runner.invoke(app, ["plan", "berthoud-pass", *args]).output
+    assert "Unverified zone" in (env / "out" / "2026-12-05-monarch-pass.md").read_text()
+
+
+@pytest.mark.parametrize("z", ZONES, ids=lambda z: z.slug)
+def test_plan_b_is_below_treeline_and_below_plan_a(z: Zone) -> None:
+    assert z.plan_b.elev_m < z.treeline_m and z.plan_b.elev_m < z.plan_a.elev_m

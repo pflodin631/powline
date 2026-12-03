@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from .analysis import SLAB_WIND_MPH, Storm, Tel, compass, wind_aspects
 from .models import CaicProps
-from .zones import TREELINE_M, Zone
+from .zones import Zone
 
 DANGER_NAMES = {1: "Low", 2: "Moderate", 3: "Considerable", 4: "High", 5: "Extreme"}
 UNKNOWN_DANGER = "No CAIC rating"
@@ -81,7 +81,7 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
         plan, spot = "B", zone.plan_b
         aspects = spot.aspects
         # min() keeps the band un-inverted when the trailhead is above Plan B
-        band = (min(zone.trailhead.elev_m, spot.elev_m), max(spot.elev_m, TREELINE_M))
+        band = (min(zone.trailhead.elev_m, spot.elev_m), max(spot.elev_m, zone.treeline_m))
     else:
         plan, spot = "A", zone.plan_a
         aspects = tuple(a for a in spot.aspects if a not in lee)

@@ -14,10 +14,12 @@ from .db import DB
 from .scoring import Assessment
 from .service import NoData, Outlook, assess_all, fetch_outlook, next_weekday, run_sync
 from .sources import now_local
-from .zones import BY_SLUG
+from .zones import BY_SLUG, REGIONS, ZONES, Zone, select_zones
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="Front Range backcountry snowboard briefings.")
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry snowboard briefings.")
 console = Console()
+REGION = typer.Option(None, "--region", help="Region slug (see REGIONS), overrides the home radius")
+ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
 err = Console(stderr=True)
 
 
@@ -27,6 +29,18 @@ def _db() -> DB:
     except duckdb.IOException:
         err.print("Database busy (another powline process is running), try again.")
         raise typer.Exit(1) from None
+
+
+def _zones(region: str | None, everything: bool) -> tuple[Zone, ...]:
+    s = Settings()
+    region = region or s.default_region
+    if region and not everything and region not in REGIONS:
+        raise typer.BadParameter(f"unknown region; choose from {', '.join(REGIONS)}")
+    zs = select_zones(s.home_lat, s.home_lon, s.max_radius_mi, region, everything)
+    if not zs:
+        err.print(f"No zones within {s.max_radius_mi:.0f} mi of home; use --region <slug> or --all.")
+        raise typer.Exit(1)
+    return zs
 
 
 def _day(day: str) -> date:
@@ -44,15 +58,15 @@ def _iso(value: str) -> date:
 
 
 @app.command()
-def sync() -> None:
+def sync(region: str | None = REGION, all_: bool = ALL) -> None:
     """Fetch CAIC, SNOTEL and Open-Meteo data into DuckDB."""
     import asyncio
 
-    db = _db()
+    zs, db = _zones(region, all_), _db()
 
     async def go() -> list[str]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            return await run_sync(db, client, now_local())
+            return await run_sync(db, client, now_local(), zs)
 
     try:
         for line in asyncio.run(go()):
@@ -62,22 +76,22 @@ def sync() -> None:
         raise typer.Exit(1) from None
 
 
-def _rows(day: date) -> list[Assessment]:
+def _rows(day: date, zones: tuple[Zone, ...]) -> list[Assessment]:
     try:
-        return assess_all(_db(), day, now_local())
+        return assess_all(_db(), day, now_local(), zones)
     except NoData as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
 
 
 @app.command()
-def rank(day: str = "saturday") -> None:
+def rank(day: str = "saturday", region: str | None = REGION, all_: bool = ALL) -> None:
     """Rank all zones for a weekday."""
     tour = _day(day)
-    t = Table(title=f"Front Range zones: {tour:%A %Y-%m-%d}")
+    t = Table(title=f"Colorado zones: {tour:%A %Y-%m-%d}")
     for col in ("Zone", "Score", "CAIC", "72h SWE / depth", "Ridge wind", "Safe aspect / band (ft)", "Plan"):
         t.add_column(col)
-    rows = _rows(tour)
+    rows = _rows(tour, _zones(region, all_))
     for a in rows:
         swe, depth = (a.tel.swe[2], a.tel.depth[2]) if a.tel else (None, None)
         t.add_row(
@@ -107,7 +121,7 @@ def plan(
     if zone_slug not in BY_SLUG:
         raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
     tour, s = _iso(date_), Settings()
-    a = next((x for x in _rows(tour) if x.zone.slug == zone_slug), None)
+    a = next((x for x in _rows(tour, ZONES) if x.zone.slug == zone_slug), None)
     if a is None:
         console.print(f"No cached forecast for '{zone_slug}'. Run 'powline sync' first.")
         raise typer.Exit(1)
@@ -116,15 +130,17 @@ def plan(
     (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
     (out / f"{tour}-{zone_slug}.gpx").write_text(briefing.gpx(a, tour))
     console.print(f"Wrote {out}/{tour}-{zone_slug}.md and .gpx: {a.line_label}")
+    if not a.zone.verified:
+        console.print("Unverified zone: check the .gpx pins on CalTopo before touring.", style="yellow")
     for line in briefing.alert_lines([a]):
         console.print(line, style="bold red")
 
 
 @app.command()
-def notify(day: str = "saturday") -> None:
+def notify(day: str = "saturday", region: str | None = REGION, all_: bool = ALL) -> None:
     """Send the briefing to Telegram (if configured)."""
     tour = _day(day)
-    text = briefing.telegram_text(_rows(tour), tour)
+    text = briefing.telegram_text(_rows(tour, _zones(region, all_)), tour)
     try:
         sent = briefing.send_telegram(Settings(), text)
     except (httpx.HTTPStatusError, httpx.RequestError) as e:
@@ -136,13 +152,15 @@ def notify(day: str = "saturday") -> None:
 
 
 @app.command()
-def outlook() -> None:
+def outlook(region: str | None = REGION, all_: bool = ALL) -> None:
     """10-day snow/gust totals per zone (no scores or plans: CAIC only covers 24-48h)."""
     import asyncio
 
+    zs = _zones(region, all_)
+
     async def go() -> list[Outlook]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            return await fetch_outlook(client, now_local())
+            return await fetch_outlook(client, now_local(), zs)
 
     try:
         rows = asyncio.run(go())
