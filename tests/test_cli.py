@@ -89,7 +89,7 @@ def test_plan_without_cached_forecast_exits_cleanly(env: Path) -> None:
     assert runner.invoke(app, ["sync"]).exit_code == 0
     DB(str(env / "data" / "p.duckdb")).con.execute("DELETE FROM forecast_runs WHERE zone_slug = 'jones-pass'")
     r = runner.invoke(app, ["plan", "jones-pass", "--date", "2026-12-05", "--partner", "Alex"])
-    assert r.exit_code == 1 and "No cached forecast for 'jones-pass'" in r.output
+    assert r.exit_code == 1 and "powline sync" in r.output
 
 
 @respx.mock

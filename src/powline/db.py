@@ -16,7 +16,6 @@ CREATE TABLE IF NOT EXISTS stations (zone_slug VARCHAR PRIMARY KEY, triplet VARC
 CREATE TABLE IF NOT EXISTS snotel_obs (triplet VARCHAR, day DATE, wteq DOUBLE, snwd DOUBLE, tobs DOUBLE,
     PRIMARY KEY (triplet, day));
 CREATE TABLE IF NOT EXISTS forecast_runs (fetched_at TIMESTAMP, zone_slug VARCHAR, payload VARCHAR);
-CREATE TABLE IF NOT EXISTS meta (key VARCHAR PRIMARY KEY, value VARCHAR);
 CREATE TABLE IF NOT EXISTS trip_logs (logged_at TIMESTAMP, zone_slug VARCHAR, trip_date DATE, snowpack VARCHAR,
     red_flags VARCHAR, stance VARCHAR, line_quality INTEGER);
 """
@@ -53,13 +52,6 @@ class DB:
         ).fetchone()
         return (str(row[0]), str(row[1])) if row else None
 
-    def set_synced(self, at_utc: datetime) -> None:
-        self.con.execute("INSERT OR REPLACE INTO meta VALUES ('synced_at', ?)", [at_utc.isoformat()])
-
-    def synced_at(self) -> datetime | None:
-        row = self.con.execute("SELECT value FROM meta WHERE key = 'synced_at'").fetchone()
-        return datetime.fromisoformat(str(row[0])) if row else None
-
     def save_obs(self, triplet: str, obs: Sequence[DayObs]) -> None:
         for o in obs:
             self.con.execute(
@@ -75,11 +67,12 @@ class DB:
     def save_forecast(self, zone_slug: str, payload: str, at: datetime) -> None:
         self.con.execute("INSERT INTO forecast_runs VALUES (?, ?, ?)", [at, zone_slug, payload])
 
-    def load_forecast(self, zone_slug: str) -> Forecast | None:
+    def load_forecast(self, zone_slug: str) -> tuple[Forecast, datetime] | None:
         row = self.con.execute(
-            "SELECT payload FROM forecast_runs WHERE zone_slug = ? ORDER BY fetched_at DESC LIMIT 1", [zone_slug]
+            "SELECT payload, fetched_at FROM forecast_runs WHERE zone_slug = ? ORDER BY fetched_at DESC LIMIT 1",
+            [zone_slug],
         ).fetchone()
-        return Forecast.model_validate_json(str(row[0])) if row else None
+        return (Forecast.model_validate_json(str(row[0])), row[1]) if row else None
 
     def save_log(self, zone_slug: str, trip: date, snowpack: str, red_flags: str, stance: str, quality: int) -> None:
         self.con.execute(

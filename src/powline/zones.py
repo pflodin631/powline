@@ -1,4 +1,4 @@
-"""Seed catalog for the six Front Range zones.
+"""Seed catalog of 18 Colorado backcountry zones (Front Range to the San Juans).
 
 Coordinates and slope bands are approximate seeds for planning, not survey data (elev_m comes from USGS EPQS).
 Only zones with verified=True have been checked on CalTopo; verify every line before committing to it.
@@ -125,7 +125,7 @@ ZONES: tuple[Zone, ...] = (
         name="Hidden Valley (RMNP)",
         region="front-range",
         trailhead=Spot("Hidden Valley, Trail Ridge Rd", 40.3950, -105.6600, 2972),
-        summit_m=3300,
+        summit_m=3320,
         aspects=("N", "NE", "E"),
         plan_a=Spot("Trail Ridge upper slopes", 40.4020, -105.6700, 3306, (30, 36), ("N", "NE")),
         plan_b=Spot("Hidden Valley sheltered trees", 40.3965, -105.6640, 3098, (15, 26), ("N", "NE", "E")),
@@ -146,7 +146,7 @@ ZONES: tuple[Zone, ...] = (
         aspects=("N", "NE", "E"),
         plan_a=Spot("Nokhu Crags / Montgomery east bowls", 40.4890, -105.9100, 3256, (30, 40), ("N", "NE")),
         plan_b=Spot("Montgomery Pass / Lake Agnes lower glades", 40.5010, -105.8890, 3043, (18, 28), ("N", "NE", "E")),
-        decision=Spot("Treeline below Nokhu", 40.5000, -105.9000, 3007),
+        decision=Spot("Nokhu/Montgomery treeline bench", 40.5045, -105.8945, 2991),
         approach_mi=2.2,
         flat_exit_mi=0.4,
         fall_line=7,

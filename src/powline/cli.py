@@ -14,7 +14,7 @@ from .db import DB
 from .scoring import Assessment
 from .service import NoData, Outlook, assess_all, fetch_outlook, next_weekday, run_sync
 from .sources import now_local
-from .zones import BY_SLUG, REGIONS, ZONES, Zone, select_zones
+from .zones import BY_SLUG, REGIONS, Zone, select_zones
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry snowboard briefings.")
 console = Console()
@@ -121,10 +121,7 @@ def plan(
     if zone_slug not in BY_SLUG:
         raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
     tour, s = _iso(date_), Settings()
-    a = next((x for x in _rows(tour, ZONES) if x.zone.slug == zone_slug), None)
-    if a is None:
-        console.print(f"No cached forecast for '{zone_slug}'. Run 'powline sync' first.")
-        raise typer.Exit(1)
+    a = _rows(tour, (BY_SLUG[zone_slug],))[0]
     out = Path(s.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))

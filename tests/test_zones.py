@@ -1,16 +1,23 @@
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 import respx
 from typer.testing import CliRunner
 
+import powline.cli as cli
 from powline.cli import app
+from powline.db import DB
+from powline.scoring import STALE_FORECAST
+from powline.service import assess_all
 from powline.zones import BY_SLUG, REGIONS, ZONES, Zone, select_zones
 
+from .conftest import NOW, TOUR
 from .test_cli import fixed_clock, mock_all  # noqa: F401
 
 runner = CliRunner()
 GOLDEN = (39.7555, -105.2211)
+PARTIAL = {z.slug for z in select_zones(*GOLDEN, 110.0)}
 
 
 def test_catalog_is_unique_and_only_berthoud_is_verified() -> None:
@@ -54,3 +61,17 @@ def test_plan_flags_unverified_zone(env: Path, fixed_clock: None) -> None:  # no
 @pytest.mark.parametrize("z", ZONES, ids=lambda z: z.slug)
 def test_plan_b_is_below_treeline_and_below_plan_a(z: Zone) -> None:
     assert z.plan_b.elev_m < z.treeline_m and z.plan_b.elev_m < z.plan_a.elev_m
+    assert z.plan_a.elev_m <= z.summit_m
+
+
+@respx.mock
+def test_partial_sync_flags_skipped_zone_stale(env: Path, fixed_clock: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    mock_all()
+    runner.invoke(app, ["sync", "--all"])
+    later = NOW + timedelta(hours=24)
+    monkeypatch.setattr(cli, "now_local", lambda: later)
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    assert "wolf-creek-pass" not in PARTIAL
+    flags = {a.zone.slug: a.flags for a in assess_all(DB(str(env / "data" / "p.duckdb")), TOUR, later)}
+    assert STALE_FORECAST in flags["wolf-creek-pass"]
+    assert all(STALE_FORECAST not in flags[s] for s in PARTIAL)
