@@ -1,0 +1,136 @@
+from datetime import date
+from pathlib import Path
+
+import httpx
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from . import briefing
+from .analysis import compass
+from .config import Settings
+from .db import DB
+from .scoring import Assessment
+from .service import NoData, assess_all, next_weekday, run_sync
+from .sources import now_local
+from .zones import BY_SLUG
+
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Front Range backcountry snowboard briefings.")
+console = Console()
+
+
+def _day(day: str) -> date:
+    try:
+        return next_weekday(day, now_local().date())
+    except ValueError as e:
+        raise typer.BadParameter(str(e)) from None
+
+
+def _iso(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise typer.BadParameter("use YYYY-MM-DD") from None
+
+
+@app.command()
+def sync() -> None:
+    """Fetch CAIC, SNOTEL and Open-Meteo data into DuckDB."""
+    import asyncio
+
+    async def go() -> list[str]:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+            return await run_sync(DB(Settings().db_path), client, now_local())
+
+    try:
+        for line in asyncio.run(go()):
+            console.print(line)
+    except (httpx.HTTPError, ValueError) as e:
+        console.print(f"[red]sync failed:[/red] {e}")
+        raise typer.Exit(1) from None
+
+
+def _rows(day: date) -> list[Assessment]:
+    try:
+        return assess_all(DB(Settings().db_path), day, now_local())
+    except NoData as e:
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from None
+
+
+@app.command()
+def rank(day: str = "saturday") -> None:
+    """Rank all zones for a weekday."""
+    tour = _day(day)
+    t = Table(title=f"Front Range zones: {tour:%A %Y-%m-%d}")
+    for col in ("Zone", "Score", "CAIC", "72h SWE / depth", "Ridge wind", "Safe aspect / band (ft)", "Plan"):
+        t.add_column(col)
+    for a in _rows(tour):
+        swe, depth = (a.tel.swe[2], a.tel.depth[2]) if a.tel else (None, None)
+        t.add_row(
+            a.zone.name,
+            f"{a.score:.0f}",
+            a.danger_label,
+            f"{briefing._fmt(swe)} / {briefing._fmt(depth)}",
+            f"{a.storm.wind_mph:.0f} mph {compass(a.storm.wind_from_deg)}"
+            + (" [red]SLAB[/red]" if a.storm.slab_risk else ""),
+            f"{'/'.join(a.safe_aspects)} {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
+            "A (steep)" if a.plan == "A" else "B (<30° trees)",
+        )
+    console.print(t)
+
+
+@app.command()
+def plan(
+    zone_slug: str,
+    date_: str = typer.Option(..., "--date", help="YYYY-MM-DD"),
+    partner: str = typer.Option(..., "--partner"),
+) -> None:
+    """Write the Obsidian briefing (.md) and Garmin/CalTopo GPX for a zone."""
+    if zone_slug not in BY_SLUG:
+        raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
+    tour, s = _iso(date_), Settings()
+    a = next(x for x in _rows(tour) if x.zone.slug == zone_slug)
+    out = Path(s.output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
+    (out / f"{tour}-{zone_slug}.gpx").write_text(briefing.gpx(a, tour))
+    console.print(f"Wrote {out}/{tour}-{zone_slug}.md and .gpx (Plan {a.plan})")
+
+
+@app.command()
+def notify(day: str = "saturday") -> None:
+    """Send the briefing to Telegram (if configured)."""
+    tour = _day(day)
+    text = briefing.telegram_text(_rows(tour), tour)
+    try:
+        sent = briefing.send_telegram(Settings(), text)
+    except httpx.HTTPError as e:
+        console.print(f"[red]Telegram failed:[/red] {e}")
+        raise typer.Exit(1) from None
+    console.print("Sent to Telegram." if sent else "Telegram not configured; message was:\n" + text)
+
+
+@app.command()
+def log(
+    zone_slug: str,
+    date_: str = typer.Option(..., "--date", help="YYYY-MM-DD"),
+    snowpack: str = typer.Option(..., prompt="Snowpack observations"),
+    red_flags: str = typer.Option("", prompt="Red flags seen (cracking, whumpfs, ...)"),
+    stance: str = typer.Option("", prompt="Stance tweaks"),
+    quality: int = typer.Option(..., prompt="Line quality 1-5", min=1, max=5),
+) -> None:
+    """Record post-tour observations in DuckDB and the Obsidian note."""
+    if zone_slug not in BY_SLUG:
+        raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
+    tour, s = _iso(date_), Settings()
+    DB(s.db_path).save_log(zone_slug, tour, snowpack, red_flags, stance, quality)
+    note = Path(s.output_dir) / f"{tour}-{zone_slug}.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    head = "" if note.exists() else f"# {BY_SLUG[zone_slug].name}: {tour}\n"
+    with note.open("a") as f:
+        f.write(
+            f"{head}\n## Post-tour log\n- Snowpack: {snowpack}\n- Red flags: {red_flags or 'none'}\n"
+            f"- Stance tweaks: {stance or 'none'}\n- Line quality: {quality}/5\n"
+        )
+    console.print(f"Logged to DuckDB and {note}")

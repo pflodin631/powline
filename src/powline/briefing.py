@@ -1,0 +1,175 @@
+"""Markdown briefing, GPX export, check-in SMS and Telegram text."""
+
+from datetime import date, datetime, timedelta
+
+import gpxpy.gpx
+import httpx
+
+from .analysis import compass
+from .config import Settings
+from .scoring import Assessment
+from .zones import M_TO_FT, Spot
+
+OVERDUE_BUFFER = timedelta(hours=2)  # alarm = turnaround + buffer to get down and drive out
+
+RENTALS = [
+    "Splitboard Package: $60.57",
+    "Avalanche Package (beacon/shovel/probe): $30.28",
+    "Poles",
+]
+PUCKS = [
+    'Puck width set to 20.5"-21.5"',
+    "Stance +18° front / -6° back",
+]
+PACK = [
+    "SOL Escape Bivy",
+    '2x 25" Aluminum Voile Straps',
+    "BCA Slope Meter",
+    "1L Nalgene + Forty Below Bottle Boot",
+    "Garmin inReach Messenger Plus in TUSITA cradle",
+    "Epix Pro Gen 2",
+    "Nitecore NU25 MCT + NB10000 Gen4",
+    "#3 Phillips driver",
+    "3M Leukotape P",
+    "Oyuki Goshiki 3L + Sencho mitts + Squad MAG",
+]
+
+
+def ft(m: float) -> int:
+    return round(m * M_TO_FT)
+
+
+def overdue_at(a: Assessment, tour: date) -> datetime:
+    h, m = map(int, a.zone.turnaround.split(":"))
+    return datetime(tour.year, tour.month, tour.day, h, m) + OVERDUE_BUFFER
+
+
+def _fmt(x: float | None, unit: str = '"') -> str:
+    return "n/a" if x is None else f"{x:+.1f}{unit}"
+
+
+def _spot(label: str, s: Spot) -> str:
+    slope = f"{s.slope_deg[0]}-{s.slope_deg[1]}°" if s.slope_deg[1] else "n/a"
+    pos = f"{s.lat:.5f}, {s.lon:.5f}, {ft(s.elev_m):,} ft"
+    return f"- **{label}:** {s.name}: {pos}, slope {slope}"
+
+
+def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
+    z, spot = a.zone, (a.zone.plan_a if a.plan == "A" else a.zone.plan_b)
+    contact = " ".join(x for x in (s.emergency_contact_name, s.emergency_contact_phone) if x)
+    return (
+        f"Powline check-in: {partner} and I are touring {z.name} on {tour:%a %b %d}.\n"
+        f"Trailhead GPS: {z.trailhead.lat:.5f}, {z.trailhead.lon:.5f}\n"
+        f"Route: Plan {a.plan} - {spot.name}, up to {ft(spot.elev_m):,} ft, "
+        f"aspects {'/'.join(a.safe_aspects)}, turnaround {z.turnaround}.\n"
+        f"Vehicle: {s.vehicle_info or 'n/a'}\n"
+        f"HARD OVERDUE ALARM: {overdue_at(a, tour):%a %Y-%m-%d %H:%M} MT. "
+        f"If you haven't heard from me by then, call {contact or 'local sheriff / 911'}."
+    )
+
+
+def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
+    z, c, t, w = a.zone, a.caic, a.tel, a.storm
+    b = "\n".join
+    tel = (
+        f"SNOTEL (as of {t.as_of}): SWE 24/48/72h {_fmt(t.swe[0])} / {_fmt(t.swe[1])} / {_fmt(t.swe[2])}; "
+        f"depth {_fmt(t.depth[0])} / {_fmt(t.depth[1])} / {_fmt(t.depth[2])}; "
+        f"new-snow density {'n/a' if t.density_pct is None else f'{t.density_pct:.0f}%'}"
+        if t
+        else "SNOTEL: no data"
+    )
+    link = f"\n- Forecast: {c.link}" if c and c.link else ""
+    return b(
+        [
+            "---",
+            f"date: {tour}",
+            f"zone: {z.slug}",
+            f"partner: {partner}",
+            "tags: [powline, backcountry]",
+            "---",
+            f"# {z.name}: {tour:%A %Y-%m-%d}",
+            "",
+            f"Score **{a.score:.0f}/100**, recommended **Plan {a.plan}**.",
+            "",
+            "## Avalanche & weather",
+            f"- **CAIC:** {a.danger_label}. {(c.travel_advice if c else None) or 'No travel advice available.'}{link}",
+            f"- {tel}",
+            f'- Snowfall: {w.trailing72_in:.1f}" past 72h, {w.forward48_in:.1f}" next 48h',
+            f"- Freezing level: {w.freezing_ft if w.freezing_ft is not None else 'n/a'} ft, {w.freezing_trend}",
+            f"- Ridge wind (80 m): {w.wind_mph:.0f} mph from {compass(w.wind_from_deg)} (max {w.max_wind_mph:.0f}); "
+            f"mean temp {'n/a' if w.temp_f is None else f'{w.temp_f:.0f}°F'}",
+            *[f"- ⚠ {f}" for f in a.flags],
+            "",
+            "## Plans",
+            _spot("Plan A (steep, ≥30°)", z.plan_a) + (" **SUPPRESSED**" if a.plan == "B" else ""),
+            _spot("Plan B (<30° gladed)", z.plan_b) + (" **RECOMMENDED**" if a.plan == "B" else ""),
+            _spot("Decision point", z.decision),
+            f"- Safe aspects: {'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft",
+            f"- Turnaround: {z.turnaround} MT (hard)",
+            f"- Overdue alarm: {overdue_at(a, tour):%H:%M} MT",
+            f"- Parking: {z.parking}",
+            "",
+            "## Mines ORC rental checklist",
+            *[f"- [ ] {x}" for x in RENTALS],
+            "",
+            "## Splitboard puck check",
+            *[f"- [ ] {x}" for x in PUCKS],
+            "",
+            "## Dakine Poacher 32L packing list",
+            *[f"- [ ] {x}" for x in PACK],
+            "",
+            "## Safety check-in SMS",
+            "```",
+            checkin_sms(a, tour, partner, s),
+            "```",
+            "",
+        ]
+    )
+
+
+def gpx(a: Assessment, tour: date) -> str:
+    z = a.zone
+    g = gpxpy.gpx.GPX()
+    g.name = f"{tour} {z.name}"
+    for label, sp in (
+        ("Trailhead", z.trailhead),
+        ("Decision", z.decision),
+        ("Plan A", z.plan_a),
+        ("Plan B", z.plan_b),
+    ):
+        g.waypoints.append(
+            gpxpy.gpx.GPXWaypoint(
+                latitude=sp.lat,
+                longitude=sp.lon,
+                elevation=sp.elev_m,
+                name=f"{label}: {sp.name}",
+                description=f"{ft(sp.elev_m)} ft",
+            )
+        )
+    return g.to_xml()
+
+
+def telegram_text(rows: list[Assessment], tour: date, top: int = 3) -> str:
+    lines = [f"powline: {tour:%a %Y-%m-%d}"]
+    for i, a in enumerate(rows[:top], 1):
+        d = a.tel.depth[2] if a.tel else None
+        lines.append(
+            f"{i}. {a.zone.name} {a.score:.0f}/100 | CAIC {a.danger_label} | 72h {_fmt(d)} | "
+            f"wind {a.storm.wind_mph:.0f} mph {compass(a.storm.wind_from_deg)} | Plan {a.plan}"
+        )
+        lines += [f"   ! {f}" for f in a.flags if "suppressed" in f or "wind-slab" in f]
+    lines.append("Check CAIC before you go. Plan B = <30° trees.")
+    return "\n".join(lines)
+
+
+def send_telegram(s: Settings, text: str) -> bool:
+    """False (no network call) when credentials are not configured."""
+    if not (s.telegram_bot_token and s.telegram_chat_id):
+        return False
+    r = httpx.post(
+        f"https://api.telegram.org/bot{s.telegram_bot_token}/sendMessage",
+        json={"chat_id": s.telegram_chat_id, "text": text},
+        timeout=15,
+    )
+    r.raise_for_status()
+    return True

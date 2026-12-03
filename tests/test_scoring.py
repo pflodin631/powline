@@ -1,0 +1,64 @@
+from powline.analysis import Storm, Tel
+from powline.models import CaicProps
+from powline.scoring import assess
+from powline.zones import BY_SLUG
+
+from .conftest import TOUR
+
+STORM = Storm(6.0, 4.0, 8000, "falling", 15.0, 18.0, 270, 30.0, False)
+TEL = Tel((1.0, 1.5, 2.0), (4.0, 8.0, 12.0), 16.7, TOUR)
+
+
+def props(level: int) -> CaicProps:
+    return CaicProps(danger_level=level, travel_advice="x")
+
+
+def test_moderate_keeps_plan_a() -> None:
+    a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, STORM)
+    assert a.plan == "A" and a.band_m[1] == BY_SLUG["berthoud-pass"].plan_a.elev_m
+    assert 0 <= a.score <= 100
+
+
+def test_considerable_promotes_gladed_plan_b() -> None:
+    z = BY_SLUG["hidden-valley"]
+    a = assess(z, props(3), TEL, STORM)
+    assert a.plan == "B" and a.band_m[1] <= 3350
+    assert any("suppressed" in f for f in a.flags)
+    assert a.score < assess(z, props(2), TEL, STORM).score
+
+
+def test_missing_rating_fails_safe() -> None:
+    a = assess(BY_SLUG["berthoud-pass"], None, TEL, STORM)
+    assert a.plan == "B" and a.danger_label == "No CAIC rating"
+    assert assess(BY_SLUG["berthoud-pass"], props(-1), TEL, STORM).plan == "B"
+
+
+def test_slab_flag_and_leeward_exclusion() -> None:
+    nw = Storm(6.0, 4.0, 8000, "falling", 15.0, 30.0, 300, 40.0, True)  # NW wind loads E but not NE
+    a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, nw)
+    assert any("wind-slab" in f for f in a.flags)
+    assert a.plan == "A" and a.safe_aspects == ("NE",)
+
+
+def test_slab_with_every_plan_a_aspect_loaded_falls_back() -> None:
+    west = Storm(6.0, 4.0, 8000, "falling", 15.0, 30.0, 270, 40.0, True)  # loads E and NE
+    a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, west)
+    assert a.plan == "B" and any("Plan A suppressed" in f for f in a.flags)
+
+
+def test_snow_and_cold_raise_score() -> None:
+    z = BY_SLUG["loveland-pass"]
+    dry = Storm(0.0, 0.0, 12000, "steady", 40.0, 0.0, 0, 0.0, False)
+    assert assess(z, props(2), TEL, STORM).score > assess(z, props(2), None, dry).score
+
+
+def test_band_is_never_inverted() -> None:
+    # Berthoud's Plan B trees sit below the summit-lot trailhead
+    a = assess(BY_SLUG["berthoud-pass"], props(3), TEL, STORM)
+    assert a.band_m[0] <= a.band_m[1]
+
+
+def test_all_aspects_loaded_below_slab_risk_is_flagged() -> None:
+    mild = Storm(2.0, 0.0, 8000, "steady", 20.0, 16.0, 270, 20.0, False)
+    a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, mild)
+    assert a.plan == "A" and any("no unloaded option" in f for f in a.flags)

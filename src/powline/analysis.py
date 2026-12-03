@@ -1,0 +1,137 @@
+"""Pure functions: spatial matching, SNOTEL deltas, storm/wind summaries."""
+
+import math
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from shapely.geometry import Point, shape
+
+from .models import CaicFeature, DayObs, Forecast
+
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+SLAB_WIND_MPH = 25.0
+LOADING_MIN_MPH = 10.0
+M_TO_FT = 3.28084
+
+
+def compass(deg: float) -> str:
+    return COMPASS[round(deg % 360 / 45) % 8]
+
+
+def angle_diff(a: float, b: float) -> float:
+    return abs((a - b + 180) % 360 - 180)
+
+
+def fin(xs: Iterable[float]) -> list[float]:
+    return [x for x in xs if not math.isnan(x)]
+
+
+def match_caic(features: Sequence[CaicFeature], lon: float, lat: float) -> CaicFeature | None:
+    """Point-in-polygon against whatever zone polygons CAIC is publishing right now."""
+    pt = Point(lon, lat)
+    hits = [(shape(f.geometry).area, f) for f in features if shape(f.geometry).covers(pt)]
+    return min(hits, key=lambda h: h[0])[1] if hits else None
+
+
+@dataclass(frozen=True)
+class Tel:
+    swe: tuple[float | None, float | None, float | None]  # 24h, 48h, 72h deltas (in)
+    depth: tuple[float | None, float | None, float | None]
+    density_pct: float | None  # 72h new-snow density
+    as_of: date
+
+
+def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
+    by_day = {o.day: o for o in obs if o.wteq is not None}
+    if not by_day:
+        return None
+    last = max(by_day)
+
+    def delta(field: str, n: int) -> float | None:
+        a = getattr(by_day[last], field)
+        prev = by_day.get(last - timedelta(days=n))
+        b = getattr(prev, field) if prev else None
+        return None if a is None or b is None else round(a - b, 1)
+
+    swe = (delta("wteq", 1), delta("wteq", 2), delta("wteq", 3))
+    depth = (delta("snwd", 1), delta("snwd", 2), delta("snwd", 3))
+    dens = round(100 * swe[2] / depth[2], 1) if swe[2] is not None and depth[2] and depth[2] > 0 else None
+    return Tel(swe, depth, dens, last)
+
+
+@dataclass(frozen=True)
+class Storm:
+    trailing72_in: float
+    forward48_in: float
+    freezing_ft: float | None
+    freezing_trend: str  # rising / falling / steady
+    temp_f: float | None  # mean over the storm-to-tour window
+    wind_mph: float  # dominant ridge-top speed (mean over window)
+    wind_from_deg: float
+    max_wind_mph: float
+    slab_risk: bool
+
+
+def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
+    """`now`/times are naive America/Denver local. Window = now-72h .. tour day 16:00."""
+    h = fc.hourly
+    to_ft = M_TO_FT if fc.hourly_units.get("freezing_level_height") == "m" else 1.0
+    t0, t1 = now - timedelta(hours=72), datetime.combine(tour, datetime.min.time()).replace(hour=16)
+    idx = [i for i, t in enumerate(h.time) if t0 <= t <= max(t1, now)]
+    past = [i for i in idx if h.time[i] <= now]
+    fwd = [i for i in idx if now < h.time[i] <= now + timedelta(hours=48)]
+
+    def snow(ix: Sequence[int]) -> float:
+        return round(math.fsum(fin(h.snowfall[i] for i in ix)), 1)
+
+    def mean(xs: Sequence[float]) -> float | None:
+        return sum(xs) / len(xs) if xs else None
+
+    fl1 = mean(fin(h.freezing_level_height[i] for i in fwd if h.time[i] <= now + timedelta(hours=24)))
+    fl2 = mean(fin(h.freezing_level_height[i] for i in fwd if h.time[i] > now + timedelta(hours=24)))
+    trend = "steady"
+    if fl1 is not None and fl2 is not None:
+        d = (fl2 - fl1) * to_ft
+        trend = "rising" if d > 150 else "falling" if d < -150 else "steady"
+
+    ws = [(i, h.wind_speed_80m[i]) for i in idx if not math.isnan(h.wind_speed_80m[i])]
+    sx = sum(
+        s * math.sin(math.radians(h.wind_direction_80m[i])) for i, s in ws if not math.isnan(h.wind_direction_80m[i])
+    )
+    sy = sum(
+        s * math.cos(math.radians(h.wind_direction_80m[i])) for i, s in ws if not math.isnan(h.wind_direction_80m[i])
+    )
+    wind_dir = math.degrees(math.atan2(sx, sy)) % 360 if (sx or sy) else 0.0
+    wind = mean([s for _, s in ws]) or 0.0
+
+    slab = False
+    for i, s in ws:
+        if s > SLAB_WIND_MPH:  # strong wind during or within 6h after snowfall
+            recent = range(max(0, i - 6), i + 1)
+            if any(h.snowfall[j] >= 0.02 for j in recent):
+                slab = True
+                break
+
+    temp = mean(fin(h.temperature_2m[i] for i in idx))
+    fl_now = fin(h.freezing_level_height[i] for i in past[-1:]) if past else []
+    return Storm(
+        trailing72_in=snow(past),
+        forward48_in=snow(fwd),
+        freezing_ft=round(fl_now[0] * to_ft) if fl_now else None,
+        freezing_trend=trend,
+        temp_f=None if temp is None else round(temp, 1),
+        wind_mph=round(wind, 1),
+        wind_from_deg=round(wind_dir),
+        max_wind_mph=round(max((s for _, s in ws), default=0.0), 1),
+        slab_risk=slab,
+    )
+
+
+def wind_aspects(speed_mph: float, from_deg: float) -> tuple[set[str], set[str]]:
+    """(leeward/loaded, windward/scoured) aspects. Wind from D loads slopes facing D+180."""
+    if speed_mph < LOADING_MIN_MPH:
+        return set(), set()
+    lee = {a for k, a in enumerate(COMPASS) if angle_diff(k * 45, from_deg + 180) <= 67.5}
+    scoured = {a for k, a in enumerate(COMPASS) if angle_diff(k * 45, from_deg) <= 67.5}
+    return lee, scoured

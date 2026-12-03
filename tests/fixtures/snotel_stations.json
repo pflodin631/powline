@@ -1,0 +1,272 @@
+[
+ {
+  "stationTriplet": "322:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Bear Lake",
+  "elevation": 9490.0,
+  "latitude": 40.31176,
+  "longitude": -105.6467,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "335:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Berthoud Summit",
+  "elevation": 11300.0,
+  "latitude": 39.80364,
+  "longitude": -105.77786,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "412:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Copeland Lake",
+  "elevation": 8570.0,
+  "latitude": 40.20733,
+  "longitude": -105.5695,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "936:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Echo Lake",
+  "elevation": 10660.0,
+  "latitude": 39.65539,
+  "longitude": -105.59358,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1186:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Fool Creek",
+  "elevation": 11130.0,
+  "latitude": 39.86866,
+  "longitude": -105.86765,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "505:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Grizzly Peak",
+  "elevation": 11110.0,
+  "latitude": 39.64646,
+  "longitude": -105.8694,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1187:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "High Lonesome",
+  "elevation": 10630.0,
+  "latitude": 40.0359,
+  "longitude": -105.75472,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1122:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Hourglass Lake",
+  "elevation": 9380.0,
+  "latitude": 40.57717,
+  "longitude": -105.62584,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "935:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Jackwhacker Gulch",
+  "elevation": 11030.0,
+  "latitude": 39.57096,
+  "longitude": -105.80355,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "551:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Joe Wright",
+  "elevation": 10140.0,
+  "latitude": 40.53285,
+  "longitude": -105.88747,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "970:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Jones Pass",
+  "elevation": 10430.0,
+  "latitude": 39.7645,
+  "longitude": -105.90655,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "564:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Lake Eldora",
+  "elevation": 9700.0,
+  "latitude": 39.93659,
+  "longitude": -105.59031,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "565:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Lake Irene",
+  "elevation": 10680.0,
+  "latitude": 40.41446,
+  "longitude": -105.81941,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1123:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Long Draw Resv",
+  "elevation": 9980.0,
+  "latitude": 40.51154,
+  "longitude": -105.7654,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "602:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Loveland Basin",
+  "elevation": 11410.0,
+  "latitude": 39.67428,
+  "longitude": -105.90264,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1014:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Middle Fork Camp",
+  "elevation": 8960.0,
+  "latitude": 39.79565,
+  "longitude": -106.02802,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1031:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Never Summer",
+  "elevation": 10300.0,
+  "latitude": 40.40392,
+  "longitude": -105.95567,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "663:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Niwot",
+  "elevation": 9940.0,
+  "latitude": 40.03581,
+  "longitude": -105.5452,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "688:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Phantom Valley",
+  "elevation": 9030.0,
+  "latitude": 40.39803,
+  "longitude": -105.84606,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1251:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Sawtooth",
+  "elevation": 9640.0,
+  "latitude": 40.13632,
+  "longitude": -105.58486,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "793:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Stillwater Creek",
+  "elevation": 8760.0,
+  "latitude": 40.22532,
+  "longitude": -105.9198,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "802:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Summit Ranch",
+  "elevation": 9350.0,
+  "latitude": 39.71803,
+  "longitude": -106.1577,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "838:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "University Camp",
+  "elevation": 10330.0,
+  "latitude": 40.03307,
+  "longitude": -105.57562,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "1042:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Wild Basin",
+  "elevation": 9410.0,
+  "latitude": 40.201,
+  "longitude": -105.6025,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "869:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Willow Creek Pass",
+  "elevation": 9520.0,
+  "latitude": 40.34734,
+  "longitude": -106.0952,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "870:CO:SNTL",
+  "stateCode": "CO",
+  "networkCode": "SNTL",
+  "name": "Willow Park",
+  "elevation": 10710.0,
+  "latitude": 40.43397,
+  "longitude": -105.73588,
+  "endDate": "2100-01-01 00:00"
+ },
+ {
+  "stationTriplet": "2057:AL:SCAN",
+  "stateCode": "AL",
+  "networkCode": "SCAN",
+  "name": "AAMU-JTG",
+  "elevation": 800.0,
+  "latitude": 34.78534,
+  "longitude": -86.55906,
+  "endDate": "2100-01-01 00:00"
+ }
+]
