@@ -12,13 +12,13 @@ from .analysis import compass
 from .config import Settings
 from .db import DB
 from .scoring import Assessment
-from .service import NoData, Outlook, assess_all, fetch_outlook, next_weekday, run_sync
+from .service import NoData, Outlook, assess_all, fetch_outlook, needs_sync, next_weekday, run_sync
 from .sources import now_local
 from .zones import BY_SLUG, REGIONS, Zone, select_zones
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry snowboard briefings.")
 console = Console()
-REGION = typer.Option(None, "--region", help="Region slug (see REGIONS), overrides the home radius")
+REGION = typer.Option(None, "--region", "-r", help="Region slug (see REGIONS), overrides the home radius")
 ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
 err = Console(stderr=True)
 
@@ -57,35 +57,45 @@ def _iso(value: str) -> date:
         raise typer.BadParameter("use YYYY-MM-DD") from None
 
 
-@app.command()
-def sync(region: str | None = REGION, all_: bool = ALL) -> None:
-    """Fetch CAIC, SNOTEL and Open-Meteo data into DuckDB."""
+def _sync(db: DB, zs: tuple[Zone, ...]) -> None:
     import asyncio
-
-    zs, db = _zones(region, all_), _db()
 
     async def go() -> list[str]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
             return await run_sync(db, client, now_local(), zs)
 
+    for line in asyncio.run(go()):
+        console.print(line)
+
+
+@app.command()
+def sync(region: str | None = REGION, all_: bool = ALL) -> None:
+    """Fetch CAIC, SNOTEL and Open-Meteo data into DuckDB."""
+    zs, db = _zones(region, all_), _db()
     try:
-        for line in asyncio.run(go()):
-            console.print(line)
+        _sync(db, zs)
     except (httpx.HTTPError, ValueError) as e:
         console.print(f"[red]sync failed:[/red] {e}")
         raise typer.Exit(1) from None
 
 
 def _rows(day: date, zones: tuple[Zone, ...]) -> list[Assessment]:
+    db = _db()
+    if needs_sync(db, now_local(), zones):
+        console.print("Cache missing or stale: syncing first...", style="dim")
+        try:
+            _sync(db, zones)
+        except (httpx.HTTPError, ValueError) as e:
+            err.print(f"[yellow]Auto-sync failed ({e}); using cached data if any.[/yellow]")
     try:
-        return assess_all(_db(), day, now_local(), zones)
+        return assess_all(db, day, now_local(), zones)
     except NoData as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
 
 
 @app.command()
-def rank(day: str = "saturday", region: str | None = REGION, all_: bool = ALL) -> None:
+def rank(day: str = typer.Argument("saturday"), region: str | None = REGION, all_: bool = ALL) -> None:
     """Rank all zones for a weekday."""
     tour = _day(day)
     t = Table(title=f"Colorado zones: {tour:%A %Y-%m-%d}")
@@ -114,13 +124,13 @@ def rank(day: str = "saturday", region: str | None = REGION, all_: bool = ALL) -
 @app.command()
 def plan(
     zone_slug: str,
-    date_: str = typer.Option(..., "--date", help="YYYY-MM-DD"),
-    partner: str = typer.Option(..., "--partner"),
+    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD (default: coming Saturday)"),
+    partner: str = typer.Option("", "--partner", help="Touring partner's name (optional)"),
 ) -> None:
     """Write the Obsidian briefing (.md) and Garmin/CalTopo GPX for a zone."""
     if zone_slug not in BY_SLUG:
         raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
-    tour, s = _iso(date_), Settings()
+    tour, s = _iso(date_) if date_ else _day("saturday"), Settings()
     a = _rows(tour, (BY_SLUG[zone_slug],))[0]
     out = Path(s.output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -134,7 +144,7 @@ def plan(
 
 
 @app.command()
-def notify(day: str = "saturday", region: str | None = REGION, all_: bool = ALL) -> None:
+def notify(day: str = typer.Argument("saturday"), region: str | None = REGION, all_: bool = ALL) -> None:
     """Send the briefing to Telegram (if configured)."""
     tour = _day(day)
     text = briefing.telegram_text(_rows(tour, _zones(region, all_)), tour)

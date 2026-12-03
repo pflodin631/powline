@@ -19,6 +19,9 @@ class NoData(Exception):
     pass
 
 
+STALE_AFTER = timedelta(hours=12)
+
+
 async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequence[Zone] = ZONES) -> list[str]:
     """Fetch everything and snapshot it. Returns human-readable log lines."""
     log: list[str] = []
@@ -61,7 +64,7 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
         st = db.station_for(z.slug)
         tel = snotel_summary(db.load_obs(st[0])) if st else None
         props = hit.properties if hit else None
-        warn = [STALE_FORECAST] if now - fetched > timedelta(hours=12) else []
+        warn = [STALE_FORECAST] if now - fetched > STALE_AFTER else []
         if props and props.end_date and props.end_date < aware:
             props, warn = None, [EXPIRED, *warn]  # fail closed: treated as no rating
         if tel and now.date() - tel.as_of > timedelta(days=2):
@@ -72,6 +75,12 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
     if not out:
         raise NoData("No cached forecasts: run `powline sync` first.")
     return sorted(out, key=lambda a: a.score, reverse=True)
+
+
+def needs_sync(db: DB, now: datetime, zones: Sequence[Zone]) -> bool:
+    """True if any zone has no cached forecast or one older than STALE_AFTER."""
+    cached = [db.load_forecast(z.slug) for z in zones]
+    return any(c is None or now - c[1] > STALE_AFTER for c in cached)
 
 
 def next_weekday(name: str, today: date) -> date:
