@@ -66,7 +66,7 @@ def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     )
     contact = " ".join(x for x in (s.emergency_contact_name, s.emergency_contact_phone) if x)
     return (
-        f"Powline check-in: {partner} and I are touring {z.name} on {tour:%a %b %d}.\n"
+        f"Powline check-in: {f'{partner} and I are' if partner else 'I am'} touring {z.name} on {tour:%a %b %d}.\n"
         f"Trailhead GPS: {z.trailhead.lat:.5f}, {z.trailhead.lon:.5f}\n"
         f"Route: {route}\n"
         f"Vehicle: {s.vehicle_info or 'n/a'}\n"

@@ -36,9 +36,28 @@ def test_next_weekday() -> None:
     assert next_weekday("saturday", date(2026, 12, 5)) == date(2026, 12, 5)
 
 
-def test_rank_before_sync_is_a_clean_error(env: Path) -> None:
+@respx.mock
+def test_rank_auto_syncs_then_uses_cache(env: Path) -> None:
+    mock_all()
+    r = runner.invoke(app, ["rank", "-r", "front-range"])
+    assert r.exit_code == 0 and "syncing first" in r.output
+    r = runner.invoke(app, ["rank", "-r", "front-range"])  # fresh cache: no second sync
+    assert r.exit_code == 0 and "syncing first" not in r.output
+
+
+@respx.mock
+def test_rank_without_cache_and_offline_is_a_clean_error(env: Path) -> None:
+    respx.get(sources.CAIC_URL).respond(status_code=500)
     r = runner.invoke(app, ["rank"])
-    assert r.exit_code == 1 and "powline sync" in r.output
+    assert r.exit_code == 1 and "Traceback" not in r.output
+
+
+@respx.mock
+def test_plan_defaults_to_saturday_and_no_partner(env: Path) -> None:
+    mock_all()
+    r = runner.invoke(app, ["plan", "jones-pass"])
+    assert r.exit_code == 0, r.output
+    assert "I am touring" in (env / "out" / "2026-12-05-jones-pass.md").read_text()
 
 
 def test_locked_database_is_a_clean_error(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -57,7 +76,7 @@ def test_full_flow(env: Path) -> None:
     r = runner.invoke(app, ["sync"])
     assert r.exit_code == 0, r.output
 
-    r = runner.invoke(app, ["rank", "--day", "saturday"], env={"COLUMNS": "240"})
+    r = runner.invoke(app, ["rank", "saturday"], env={"COLUMNS": "240"})
     assert r.exit_code == 0 and "Berthoud Pass" in r.output and "Cameron Pass" in r.output
 
     r = runner.invoke(app, ["plan", "hidden-valley", "--date", "2026-12-05", "--partner", "Alex"])
@@ -84,12 +103,12 @@ def test_full_flow(env: Path) -> None:
 
 
 @respx.mock
-def test_plan_without_cached_forecast_exits_cleanly(env: Path) -> None:
+def test_plan_resyncs_a_zone_missing_from_cache(env: Path) -> None:
     mock_all()
     assert runner.invoke(app, ["sync"]).exit_code == 0
     DB(str(env / "data" / "p.duckdb")).con.execute("DELETE FROM forecast_runs WHERE zone_slug = 'jones-pass'")
     r = runner.invoke(app, ["plan", "jones-pass", "--date", "2026-12-05", "--partner", "Alex"])
-    assert r.exit_code == 1 and "powline sync" in r.output
+    assert r.exit_code == 0 and "syncing first" in r.output
 
 
 @respx.mock
@@ -97,7 +116,8 @@ def test_stale_cache_is_flagged_on_rank(env: Path, monkeypatch: pytest.MonkeyPat
     mock_all()
     assert runner.invoke(app, ["sync"]).exit_code == 0
     monkeypatch.setattr(cli, "now_local", lambda: NOW.replace(day=6))
-    r = runner.invoke(app, ["rank", "--day", "saturday"], env={"COLUMNS": "240"})
+    monkeypatch.setattr(cli, "_sync", lambda *_: (_ for _ in ()).throw(httpx.ConnectError("offline")))
+    r = runner.invoke(app, ["rank", "saturday"], env={"COLUMNS": "240"})
     assert "Forecast >12h old" in r.output and "CAIC rating expired" in r.output
 
 
