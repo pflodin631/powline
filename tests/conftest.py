@@ -1,4 +1,3 @@
-import json
 from collections.abc import Iterator
 from datetime import date, datetime
 from pathlib import Path
@@ -14,10 +13,6 @@ TOUR = date(2026, 12, 5)
 
 def raw(name: str) -> bytes:
     return (FIX / name).read_bytes()
-
-
-def jraw(name: str) -> list[dict[str, object]]:
-    return json.loads(raw(name))  # type: ignore[no-any-return]
 
 
 @pytest.fixture

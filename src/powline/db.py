@@ -5,6 +5,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import duckdb
+from pydantic import TypeAdapter
 
 from .models import CaicFeature, DayObs, Forecast, Station
 
@@ -15,6 +16,7 @@ CREATE TABLE IF NOT EXISTS stations (zone_slug VARCHAR PRIMARY KEY, triplet VARC
 CREATE TABLE IF NOT EXISTS snotel_obs (triplet VARCHAR, day DATE, wteq DOUBLE, snwd DOUBLE, tobs DOUBLE,
     PRIMARY KEY (triplet, day));
 CREATE TABLE IF NOT EXISTS forecast_runs (fetched_at TIMESTAMP, zone_slug VARCHAR, payload VARCHAR);
+CREATE TABLE IF NOT EXISTS meta (key VARCHAR PRIMARY KEY, value VARCHAR);
 CREATE TABLE IF NOT EXISTS trip_logs (logged_at TIMESTAMP, zone_slug VARCHAR, trip_date DATE, snowpack VARCHAR,
     red_flags VARCHAR, stance VARCHAR, line_quality INTEGER);
 """
@@ -35,19 +37,28 @@ class DB:
         row = self.con.execute("SELECT features FROM caic_snapshot ORDER BY fetched_at DESC LIMIT 1").fetchone()
         if not row:
             return []
-        from pydantic import TypeAdapter
-
         return TypeAdapter(list[CaicFeature]).validate_json(str(row[0]))
 
-    def save_station(self, zone_slug: str, s: Station) -> None:
-        self.con.execute(
-            "INSERT OR REPLACE INTO stations VALUES (?, ?, ?, ?, ?, ?)",
-            [zone_slug, s.triplet, s.name, s.latitude, s.longitude, s.elevation],
-        )
+    def save_station(self, zone_slug: str, s: Station | None) -> None:
+        """None caches "no station near this zone" so the station list is not fetched again."""
+        row = ["NONE", "", 0, 0, 0] if s is None else [s.triplet, s.name, s.latitude, s.longitude, s.elevation]
+        self.con.execute("INSERT OR REPLACE INTO stations VALUES (?, ?, ?, ?, ?, ?)", [zone_slug, *row])
+
+    def station_known(self, zone_slug: str) -> bool:
+        return self.con.execute("SELECT 1 FROM stations WHERE zone_slug = ?", [zone_slug]).fetchone() is not None
 
     def station_for(self, zone_slug: str) -> tuple[str, str] | None:
-        row = self.con.execute("SELECT triplet, name FROM stations WHERE zone_slug = ?", [zone_slug]).fetchone()
+        row = self.con.execute(
+            "SELECT triplet, name FROM stations WHERE zone_slug = ? AND triplet != 'NONE'", [zone_slug]
+        ).fetchone()
         return (str(row[0]), str(row[1])) if row else None
+
+    def set_synced(self, at_utc: datetime) -> None:
+        self.con.execute("INSERT OR REPLACE INTO meta VALUES ('synced_at', ?)", [at_utc.isoformat()])
+
+    def synced_at(self) -> datetime | None:
+        row = self.con.execute("SELECT value FROM meta WHERE key = 'synced_at'").fetchone()
+        return datetime.fromisoformat(str(row[0])) if row else None
 
     def save_obs(self, triplet: str, obs: Sequence[DayObs]) -> None:
         for o in obs:

@@ -2,8 +2,11 @@
 
 import math
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+DENVER = ZoneInfo("America/Denver")
 
 
 class _Strict(BaseModel):
@@ -16,8 +19,17 @@ class CaicProps(_Strict):
     danger: str | None = None
     travel_advice: str | None = None
     start_date: str | None = None
-    end_date: str | None = None
+    end_date: datetime | None = None
     link: str | None = None
+
+    @field_validator("end_date", mode="before")
+    @classmethod
+    def _aware(cls, v: object) -> object:
+        # CAIC sends naive America/Denver timestamps; make them timezone-aware.
+        if isinstance(v, str):
+            d = datetime.fromisoformat(v)
+            return d if d.tzinfo else d.replace(tzinfo=DENVER)
+        return v
 
 
 class CaicFeature(_Strict):

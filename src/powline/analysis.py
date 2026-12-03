@@ -8,11 +8,11 @@ from datetime import date, datetime, timedelta
 from shapely.geometry import Point, shape
 
 from .models import CaicFeature, DayObs, Forecast
+from .zones import M_TO_FT
 
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 SLAB_WIND_MPH = 25.0
 LOADING_MIN_MPH = 10.0
-M_TO_FT = 3.28084
 
 
 def compass(deg: float) -> str:
@@ -30,7 +30,7 @@ def fin(xs: Iterable[float]) -> list[float]:
 def match_caic(features: Sequence[CaicFeature], lon: float, lat: float) -> CaicFeature | None:
     """Point-in-polygon against whatever zone polygons CAIC is publishing right now."""
     pt = Point(lon, lat)
-    hits = [(shape(f.geometry).area, f) for f in features if shape(f.geometry).covers(pt)]
+    hits = [(g.area, f) for f in features if (g := shape(f.geometry)).covers(pt)]
     return min(hits, key=lambda h: h[0])[1] if hits else None
 
 

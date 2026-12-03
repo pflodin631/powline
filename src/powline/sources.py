@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 import httpx
 from pydantic import BaseModel
 
-from .models import AwdbStation, CaicFeature, DayObs, Forecast, Station
+from .models import DENVER, AwdbStation, CaicFeature, DayObs, Forecast, Station
 from .zones import Zone
 
 CAIC_URL = "https://api.avalanche.org/v2/public/products/map-layer"
@@ -120,6 +120,4 @@ async def fetch_forecast(client: httpx.AsyncClient, zone: Zone) -> tuple[Forecas
 
 
 def now_local() -> datetime:
-    from zoneinfo import ZoneInfo
-
-    return datetime.now(ZoneInfo("America/Denver")).replace(tzinfo=None)
+    return datetime.now(DENVER).replace(tzinfo=None)

@@ -1,4 +1,5 @@
 import json
+import math
 from datetime import date, datetime, timedelta
 
 from powline.analysis import angle_diff, compass, match_caic, snotel_summary, storm_summary, wind_aspects
@@ -70,8 +71,10 @@ def test_slab_risk_needs_wind_with_snow() -> None:
 
 
 def test_null_hours_become_nan_not_zero() -> None:
-    body = raw("open_meteo.json").replace(b'"temperature_2m":[', b'"temperature_2m":[null,', 1)
-    # shifting the list by one makes lengths mismatch only in count; parsing must still accept nulls
-    fc = Forecast.model_validate_json(body)
-    assert fc.hourly.temperature_2m[0] != fc.hourly.temperature_2m[0]  # NaN
-    assert fc.hourly.time[0] == datetime(2026, 11, 30, 0, 0)
+    keys = ("snowfall", "precipitation", "temperature_2m", "freezing_level_height")
+    keys += ("wind_speed_80m", "wind_direction_80m", "wind_gusts_10m")
+    hourly = {"time": ["2026-11-30T00:00", "2026-11-30T01:00"], **{k: [1.0, None] for k in keys}}
+    fc = Forecast.model_validate_json(json.dumps({"hourly": hourly}))
+    # Open-Meteo sends null for missing hours: they must become NaN (skipped by analysis), not 0.0
+    assert fc.hourly.temperature_2m[0] == 1.0 and math.isnan(fc.hourly.temperature_2m[1])
+    assert fc.hourly.time[1] == datetime(2026, 11, 30, 1, 0)

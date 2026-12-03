@@ -7,7 +7,7 @@ import httpx
 
 from .analysis import compass
 from .config import Settings
-from .scoring import Assessment
+from .scoring import NO_TOUR, Assessment
 from .zones import M_TO_FT, Spot
 
 OVERDUE_BUFFER = timedelta(hours=2)  # alarm = turnaround + buffer to get down and drive out
@@ -44,7 +44,7 @@ def overdue_at(a: Assessment, tour: date) -> datetime:
     return datetime(tour.year, tour.month, tour.day, h, m) + OVERDUE_BUFFER
 
 
-def _fmt(x: float | None, unit: str = '"') -> str:
+def fmt(x: float | None, unit: str = '"') -> str:
     return "n/a" if x is None else f"{x:+.1f}{unit}"
 
 
@@ -56,12 +56,17 @@ def _spot(label: str, s: Spot) -> str:
 
 def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     z, spot = a.zone, (a.zone.plan_a if a.plan == "A" else a.zone.plan_b)
+    route = (
+        NO_TOUR
+        if a.plan == "NONE"
+        else f"Plan {a.plan} - {spot.name}, up to {ft(spot.elev_m):,} ft, "
+        f"aspects {'/'.join(a.safe_aspects)}, turnaround {z.turnaround}."
+    )
     contact = " ".join(x for x in (s.emergency_contact_name, s.emergency_contact_phone) if x)
     return (
         f"Powline check-in: {partner} and I are touring {z.name} on {tour:%a %b %d}.\n"
         f"Trailhead GPS: {z.trailhead.lat:.5f}, {z.trailhead.lon:.5f}\n"
-        f"Route: Plan {a.plan} - {spot.name}, up to {ft(spot.elev_m):,} ft, "
-        f"aspects {'/'.join(a.safe_aspects)}, turnaround {z.turnaround}.\n"
+        f"Route: {route}\n"
         f"Vehicle: {s.vehicle_info or 'n/a'}\n"
         f"HARD OVERDUE ALARM: {overdue_at(a, tour):%a %Y-%m-%d %H:%M} MT. "
         f"If you haven't heard from me by then, call {contact or 'local sheriff / 911'}."
@@ -72,8 +77,8 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     z, c, t, w = a.zone, a.caic, a.tel, a.storm
     b = "\n".join
     tel = (
-        f"SNOTEL (as of {t.as_of}): SWE 24/48/72h {_fmt(t.swe[0])} / {_fmt(t.swe[1])} / {_fmt(t.swe[2])}; "
-        f"depth {_fmt(t.depth[0])} / {_fmt(t.depth[1])} / {_fmt(t.depth[2])}; "
+        f"SNOTEL (as of {t.as_of}): SWE 24/48/72h {fmt(t.swe[0])} / {fmt(t.swe[1])} / {fmt(t.swe[2])}; "
+        f"depth {fmt(t.depth[0])} / {fmt(t.depth[1])} / {fmt(t.depth[2])}; "
         f"new-snow density {'n/a' if t.density_pct is None else f'{t.density_pct:.0f}%'}"
         if t
         else "SNOTEL: no data"
@@ -89,7 +94,8 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             "---",
             f"# {z.name}: {tour:%A %Y-%m-%d}",
             "",
-            f"Score **{a.score:.0f}/100**, recommended **Plan {a.plan}**.",
+            f"Score **{a.score:.0f}/100**, recommended **{a.line_label}**.",
+            *(["", *[f"> ⚠ **{x}**" for x in a.alerts]] if a.alerts else []),
             "",
             "## Avalanche & weather",
             f"- **CAIC:** {a.danger_label}. {(c.travel_advice if c else None) or 'No travel advice available.'}{link}",
@@ -98,13 +104,16 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             f"- Freezing level: {w.freezing_ft if w.freezing_ft is not None else 'n/a'} ft, {w.freezing_trend}",
             f"- Ridge wind (80 m): {w.wind_mph:.0f} mph from {compass(w.wind_from_deg)} (max {w.max_wind_mph:.0f}); "
             f"mean temp {'n/a' if w.temp_f is None else f'{w.temp_f:.0f}°F'}",
-            *[f"- ⚠ {f}" for f in a.flags],
+            *[f"- ⚠ {f}" for f in a.flags if f not in a.alerts],
             "",
             "## Plans",
-            _spot("Plan A (steep, ≥30°)", z.plan_a) + (" **SUPPRESSED**" if a.plan == "B" else ""),
-            _spot("Plan B (<30° gladed)", z.plan_b) + (" **RECOMMENDED**" if a.plan == "B" else ""),
+            _spot("Plan A (steep, ≥30°)", z.plan_a) + (" **SUPPRESSED**" if a.plan != "A" else ""),
+            _spot("Plan B (<30° gladed)", z.plan_b)
+            + (" **RECOMMENDED**" if a.plan == "B" else " **NOT RECOMMENDED**" if a.plan == "NONE" else ""),
             _spot("Decision point", z.decision),
-            f"- Safe aspects: {'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft",
+            "- Safe aspects: none (no tour recommended)"
+            if a.plan == "NONE"
+            else f"- Safe aspects: {'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft",
             f"- Turnaround: {z.turnaround} MT (hard)",
             f"- Overdue alarm: {overdue_at(a, tour):%H:%M} MT",
             f"- Parking: {z.parking}",
@@ -149,16 +158,24 @@ def gpx(a: Assessment, tour: date) -> str:
     return g.to_xml()
 
 
+def alert_lines(rows: list[Assessment]) -> list[str]:
+    by: dict[str, list[str]] = {}
+    for a in rows:
+        for f in a.alerts:
+            by.setdefault(f, []).append(a.zone.name)
+    return [f"⚠ {f}: {', '.join(z) if len(z) < len(rows) else 'all zones'}" for f, z in by.items()]
+
+
 def telegram_text(rows: list[Assessment], tour: date, top: int = 3) -> str:
-    lines = [f"powline: {tour:%a %Y-%m-%d}"]
+    lines = [f"powline: {tour:%a %Y-%m-%d}", *alert_lines(rows)]
     for i, a in enumerate(rows[:top], 1):
         d = a.tel.depth[2] if a.tel else None
         lines.append(
-            f"{i}. {a.zone.name} {a.score:.0f}/100 | CAIC {a.danger_label} | 72h {_fmt(d)} | "
-            f"wind {a.storm.wind_mph:.0f} mph {compass(a.storm.wind_from_deg)} | Plan {a.plan}"
+            f"{i}. {a.zone.name} {a.score:.0f}/100 | CAIC {a.danger_label} | 72h {fmt(d)} | "
+            f"wind {a.storm.wind_mph:.0f} mph {compass(a.storm.wind_from_deg)} | {a.line_label}"
         )
         lines += [f"   ! {f}" for f in a.flags if "suppressed" in f or "wind-slab" in f]
-    lines.append("Check CAIC before you go. Plan B = <30° trees.")
+    lines.append("Check CAIC before you go. Plan B = sheltered <30° fallback (verify terrain).")
     return "\n".join(lines)
 
 

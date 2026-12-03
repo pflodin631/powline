@@ -1,15 +1,27 @@
 from datetime import date
+from pathlib import Path
 
+import duckdb
+import httpx
+import pytest
 import respx
 from typer.testing import CliRunner
 
+import powline.cli as cli
 from powline import sources
 from powline.cli import app
+from powline.db import DB
 from powline.service import next_weekday
 
-from .conftest import raw
+from .conftest import NOW, raw
 
 runner = CliRunner()
+TG = "https://api.telegram.org/bott0k/sendMessage"
+
+
+@pytest.fixture(autouse=True)
+def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "now_local", lambda: NOW)
 
 
 def mock_all() -> None:
@@ -24,16 +36,23 @@ def test_next_weekday() -> None:
     assert next_weekday("saturday", date(2026, 12, 5)) == date(2026, 12, 5)
 
 
-def test_rank_before_sync_is_a_clean_error(env: object) -> None:
+def test_rank_before_sync_is_a_clean_error(env: Path) -> None:
     r = runner.invoke(app, ["rank"])
     assert r.exit_code == 1 and "powline sync" in r.output
 
 
-@respx.mock
-def test_full_flow(env: object, monkeypatch: object) -> None:
-    import powline.cli as cli
+def test_locked_database_is_a_clean_error(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def busy(_: str) -> DB:
+        raise duckdb.IOException("Could not set lock on file")
 
-    monkeypatch.setattr(cli, "now_local", lambda: __import__("datetime").datetime(2026, 12, 3, 12))  # type: ignore[attr-defined]
+    monkeypatch.setattr(cli, "DB", busy)
+    for cmd in (["sync"], ["rank"], ["log", "jones-pass", "--date", "2026-12-05"]):
+        r = runner.invoke(app, cmd, input="a\nb\nc\n3\n")
+        assert r.exit_code == 1 and "Database busy" in r.output and "Traceback" not in r.output
+
+
+@respx.mock
+def test_full_flow(env: Path) -> None:
     mock_all()
     r = runner.invoke(app, ["sync"])
     assert r.exit_code == 0, r.output
@@ -43,10 +62,7 @@ def test_full_flow(env: object, monkeypatch: object) -> None:
 
     r = runner.invoke(app, ["plan", "hidden-valley", "--date", "2026-12-05", "--partner", "Alex"])
     assert r.exit_code == 0, r.output
-    import os
-
-    out = os.environ["OUTPUT_DIR"]
-    md = open(f"{out}/2026-12-05-hidden-valley.md").read()
+    md = (env / "out" / "2026-12-05-hidden-valley.md").read_text()
     for needle in (
         "Splitboard Package: $60.57",
         "Avalanche Package",
@@ -58,33 +74,59 @@ def test_full_flow(env: object, monkeypatch: object) -> None:
         "Poacher 32L",
     ):
         assert needle in md, needle
-    gpx = open(f"{out}/2026-12-05-hidden-valley.gpx").read()
-    assert gpx.count("<wpt") == 4
+    assert (env / "out" / "2026-12-05-hidden-valley.gpx").read_text().count("<wpt") == 4
 
     r = runner.invoke(
         app, ["log", "hidden-valley", "--date", "2026-12-05"], input="Stable, 2cm storm slab\nnone\nback +15\n4\n"
     )
     assert r.exit_code == 0, r.output
-    assert "Post-tour log" in open(f"{out}/2026-12-05-hidden-valley.md").read()
+    assert "Post-tour log" in (env / "out" / "2026-12-05-hidden-valley.md").read_text()
 
 
 @respx.mock
-def test_notify_unconfigured_and_configured(env: object, monkeypatch: object) -> None:
-    import datetime
+def test_plan_without_cached_forecast_exits_cleanly(env: Path) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    DB(str(env / "data" / "p.duckdb")).con.execute("DELETE FROM forecast_runs WHERE zone_slug = 'jones-pass'")
+    r = runner.invoke(app, ["plan", "jones-pass", "--date", "2026-12-05", "--partner", "Alex"])
+    assert r.exit_code == 1 and "No cached forecast for 'jones-pass'" in r.output
 
-    import powline.cli as cli
 
-    monkeypatch.setattr(cli, "now_local", lambda: datetime.datetime(2026, 12, 3, 12))  # type: ignore[attr-defined]
+@respx.mock
+def test_stale_cache_is_flagged_on_rank(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    monkeypatch.setattr(cli, "now_local", lambda: NOW.replace(day=6))
+    r = runner.invoke(app, ["rank", "--day", "saturday"], env={"COLUMNS": "240"})
+    assert "Forecast >12h old" in r.output and "CAIC rating expired" in r.output
+
+
+@respx.mock
+def test_notify_unconfigured_and_configured(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     mock_all()
     assert runner.invoke(app, ["sync"]).exit_code == 0
     r = runner.invoke(app, ["notify"])
     assert r.exit_code == 0 and "not configured" in r.output
+    assert "sheltered <30° fallback (verify terrain)" in r.output
 
-    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t0k")  # type: ignore[attr-defined]
-    monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")  # type: ignore[attr-defined]
-    tg = respx.post("https://api.telegram.org/bott0k/sendMessage").respond(json={"ok": True})
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t0k")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+    tg = respx.post(TG).respond(json={"ok": True})
     r = runner.invoke(app, ["notify"])
     assert r.exit_code == 0 and tg.called and b"powline" in tg.calls[0].request.content
 
-    respx.post("https://api.telegram.org/bott0k/sendMessage").respond(401)
-    assert runner.invoke(app, ["notify"]).exit_code == 1
+
+@respx.mock
+def test_telegram_errors_never_print_the_token(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "t0k")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+
+    respx.post(TG).respond(401)  # httpx's own message for this error contains the full URL
+    r = runner.invoke(app, ["notify"])
+    assert r.exit_code == 1 and "HTTP 401" in r.output and "t0k" not in r.output
+
+    respx.post(TG).mock(side_effect=httpx.ConnectError("cannot reach bott0k"))
+    r = runner.invoke(app, ["notify"])
+    assert r.exit_code == 1 and "network error" in r.output and "t0k" not in r.output

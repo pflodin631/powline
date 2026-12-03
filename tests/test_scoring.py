@@ -1,6 +1,8 @@
+import pytest
+
 from powline.analysis import Storm, Tel
 from powline.models import CaicProps
-from powline.scoring import assess
+from powline.scoring import NO_TOUR, NO_TOUR_FLAG, assess
 from powline.zones import BY_SLUG
 
 from .conftest import TOUR
@@ -62,3 +64,11 @@ def test_all_aspects_loaded_below_slab_risk_is_flagged() -> None:
     mild = Storm(2.0, 0.0, 8000, "steady", 20.0, 16.0, 270, 20.0, False)
     a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, mild)
     assert a.plan == "A" and any("no unloaded option" in f for f in a.flags)
+
+
+@pytest.mark.parametrize("level", [4, 5])
+def test_high_and_extreme_mean_no_tour(level: int) -> None:
+    a = assess(BY_SLUG["hidden-valley"], props(level), TEL, STORM)
+    assert a.plan == "NONE" and a.line_label == NO_TOUR and a.safe_aspects == ()
+    assert NO_TOUR_FLAG in a.alerts
+    assert assess(BY_SLUG["hidden-valley"], props(3), TEL, STORM).plan == "B"

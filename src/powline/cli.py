@@ -1,6 +1,7 @@
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import httpx
 import typer
 from rich.console import Console
@@ -17,6 +18,15 @@ from .zones import BY_SLUG
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Front Range backcountry snowboard briefings.")
 console = Console()
+err = Console(stderr=True)
+
+
+def _db() -> DB:
+    try:
+        return DB(Settings().db_path)
+    except duckdb.IOException:
+        err.print("Database busy (another powline process is running), try again.")
+        raise typer.Exit(1) from None
 
 
 def _day(day: str) -> date:
@@ -38,9 +48,11 @@ def sync() -> None:
     """Fetch CAIC, SNOTEL and Open-Meteo data into DuckDB."""
     import asyncio
 
+    db = _db()
+
     async def go() -> list[str]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-            return await run_sync(DB(Settings().db_path), client, now_local())
+            return await run_sync(db, client, now_local())
 
     try:
         for line in asyncio.run(go()):
@@ -52,7 +64,7 @@ def sync() -> None:
 
 def _rows(day: date) -> list[Assessment]:
     try:
-        return assess_all(DB(Settings().db_path), day, now_local())
+        return assess_all(_db(), day, now_local())
     except NoData as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
@@ -65,19 +77,24 @@ def rank(day: str = "saturday") -> None:
     t = Table(title=f"Front Range zones: {tour:%A %Y-%m-%d}")
     for col in ("Zone", "Score", "CAIC", "72h SWE / depth", "Ridge wind", "Safe aspect / band (ft)", "Plan"):
         t.add_column(col)
-    for a in _rows(tour):
+    rows = _rows(tour)
+    for a in rows:
         swe, depth = (a.tel.swe[2], a.tel.depth[2]) if a.tel else (None, None)
         t.add_row(
             a.zone.name,
             f"{a.score:.0f}",
             a.danger_label,
-            f"{briefing._fmt(swe)} / {briefing._fmt(depth)}",
+            f"{briefing.fmt(swe)} / {briefing.fmt(depth)}",
             f"{a.storm.wind_mph:.0f} mph {compass(a.storm.wind_from_deg)}"
             + (" [red]SLAB[/red]" if a.storm.slab_risk else ""),
-            f"{'/'.join(a.safe_aspects)} {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
-            "A (steep)" if a.plan == "A" else "B (<30° trees)",
+            "-"
+            if a.plan == "NONE"
+            else f"{'/'.join(a.safe_aspects)} {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
+            a.line_label,
         )
     console.print(t)
+    for line in briefing.alert_lines(rows):
+        console.print(line, style="bold red")
 
 
 @app.command()
@@ -90,12 +107,17 @@ def plan(
     if zone_slug not in BY_SLUG:
         raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
     tour, s = _iso(date_), Settings()
-    a = next(x for x in _rows(tour) if x.zone.slug == zone_slug)
+    a = next((x for x in _rows(tour) if x.zone.slug == zone_slug), None)
+    if a is None:
+        console.print(f"No cached forecast for '{zone_slug}'. Run 'powline sync' first.")
+        raise typer.Exit(1)
     out = Path(s.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
     (out / f"{tour}-{zone_slug}.gpx").write_text(briefing.gpx(a, tour))
-    console.print(f"Wrote {out}/{tour}-{zone_slug}.md and .gpx (Plan {a.plan})")
+    console.print(f"Wrote {out}/{tour}-{zone_slug}.md and .gpx: {a.line_label}")
+    for line in briefing.alert_lines([a]):
+        console.print(line, style="bold red")
 
 
 @app.command()
@@ -105,8 +127,10 @@ def notify(day: str = "saturday") -> None:
     text = briefing.telegram_text(_rows(tour), tour)
     try:
         sent = briefing.send_telegram(Settings(), text)
-    except httpx.HTTPError as e:
-        console.print(f"[red]Telegram failed:[/red] {e}")
+    except (httpx.HTTPStatusError, httpx.RequestError) as e:
+        # Never print str(e): httpx embeds the request URL, which contains the bot token.
+        status = f"HTTP {e.response.status_code}" if isinstance(e, httpx.HTTPStatusError) else "network error"
+        err.print(f"Telegram failed: {status}")
         raise typer.Exit(1) from None
     console.print("Sent to Telegram." if sent else "Telegram not configured; message was:\n" + text)
 
@@ -124,7 +148,7 @@ def log(
     if zone_slug not in BY_SLUG:
         raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
     tour, s = _iso(date_), Settings()
-    DB(s.db_path).save_log(zone_slug, tour, snowpack, red_flags, stance, quality)
+    _db().save_log(zone_slug, tour, snowpack, red_flags, stance, quality)
     note = Path(s.output_dir) / f"{tour}-{zone_slug}.md"
     note.parent.mkdir(parents=True, exist_ok=True)
     head = "" if note.exists() else f"# {BY_SLUG[zone_slug].name}: {tour}\n"

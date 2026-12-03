@@ -8,6 +8,12 @@ from .zones import TREELINE_M, Zone
 
 DANGER_NAMES = {1: "Low", 2: "Moderate", 3: "Considerable", 4: "High", 5: "Extreme"}
 UNKNOWN_DANGER = "No CAIC rating"
+EXPIRED = "CAIC rating expired"
+STALE_FORECAST = "Forecast >12h old — run sync"
+STALE_SNOTEL = "SNOTEL telemetry stale (>48h)"
+NO_TOUR = "NO TOUR — High/Extreme danger (avoid avalanche terrain)"
+NO_TOUR_FLAG = "High/Extreme: avoid avalanche terrain, consider not going"
+ALERTS = {EXPIRED, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG}  # flags that must be shown prominently
 
 
 @dataclass(frozen=True)
@@ -17,7 +23,7 @@ class Assessment:
     tel: Tel | None
     storm: Storm
     score: float
-    plan: str  # "A" or "B"
+    plan: str  # "A", "B" or "NONE" (no tour)
     safe_aspects: tuple[str, ...]
     band_m: tuple[int, int]
     flags: list[str] = field(default_factory=list)
@@ -26,6 +32,14 @@ class Assessment:
     def danger_label(self) -> str:
         lvl = self.caic.danger_level if self.caic else 0
         return f"{lvl} {DANGER_NAMES[lvl]}" if lvl in DANGER_NAMES else UNKNOWN_DANGER
+
+    @property
+    def line_label(self) -> str:
+        return {"A": "Plan A (steep)", "B": "Plan B (<30° trees)"}.get(self.plan, NO_TOUR)
+
+    @property
+    def alerts(self) -> list[str]:
+        return [f for f in self.flags if f in ALERTS]
 
 
 def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) -> Assessment:
@@ -60,7 +74,10 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
     if suppress_a:  # danger penalty, halved when Plan B is sheltered trees
         pts -= 8 * ((lvl if lvl > 2 else 3) - 2) * (0.5 if zone.sheltered_b else 1.0)
 
-    if suppress_a:
+    if lvl >= 4:
+        plan, aspects, band = "NONE", tuple[str, ...](), (zone.trailhead.elev_m, zone.trailhead.elev_m)
+        flags.append(NO_TOUR_FLAG)
+    elif suppress_a:
         plan, spot = "B", zone.plan_b
         aspects = spot.aspects
         band = (min(zone.trailhead.elev_m, spot.elev_m), min(max(zone.trailhead.elev_m, spot.elev_m), TREELINE_M))
