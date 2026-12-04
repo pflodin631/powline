@@ -93,7 +93,7 @@ def test_full_flow(env: Path) -> None:
         "Poacher 32L",
     ):
         assert needle in md, needle
-    assert (env / "out" / "2026-12-05-hidden-valley.gpx").read_text().count("<wpt") == 4
+    assert (env / "out" / "2026-12-05-hidden-valley.gpx").read_text().count("<wpt") == 2
 
     r = runner.invoke(
         app, ["log", "hidden-valley", "--date", "2026-12-05"], input="Stable, 2cm storm slab\nnone\nback +15\n4\n"

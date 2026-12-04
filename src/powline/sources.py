@@ -104,8 +104,8 @@ async def fetch_snotel(client: httpx.AsyncClient, triplets: Sequence[str], today
 
 async def fetch_forecast(client: httpx.AsyncClient, zone: Zone, days: int = 7) -> tuple[Forecast, str]:
     params = {
-        "latitude": str(zone.trailhead.lat),
-        "longitude": str(zone.trailhead.lon),
+        "latitude": str(zone.plan_a.lat),
+        "longitude": str(zone.plan_a.lon),
         "hourly": HOURLY,
         "elevation": str(zone.summit_m),
         "wind_speed_unit": "mph",

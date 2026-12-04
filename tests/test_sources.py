@@ -25,7 +25,7 @@ async def test_stations_filtered_client_side_and_nearest() -> None:
     async with httpx.AsyncClient() as c:
         sts = await sources.fetch_stations(c)
     assert all(s.state_code == "CO" and s.network_code == "SNTL" for s in sts)  # AL/SCAN row dropped
-    z = BY_SLUG["berthoud-pass"].trailhead
+    z = BY_SLUG["berthoud-pass"].plan_a
     best = sources.nearest_station(sts, z.lat, z.lon)
     assert best and best.name == "Berthoud Summit"
     assert sources.nearest_station(sts, 35.0, -100.0) is None

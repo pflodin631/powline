@@ -75,17 +75,16 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
         pts -= 8 * ((lvl if lvl > 2 else 3) - 2) * (0.5 if zone.sheltered_b else 1.0)
 
     if lvl >= 4:
-        plan, aspects, band = "NONE", tuple[str, ...](), (zone.trailhead.elev_m, zone.trailhead.elev_m)
+        plan, aspects, band = "NONE", tuple[str, ...](), (zone.plan_a.elev_m, zone.plan_a.elev_m)
         flags.append(NO_TOUR_FLAG)
     elif suppress_a:
         plan, spot = "B", zone.plan_b
         aspects = spot.aspects
-        # min() keeps the band un-inverted when the trailhead is above Plan B
-        band = (min(zone.trailhead.elev_m, spot.elev_m), max(spot.elev_m, zone.treeline_m))
+        band = (min(spot.elev_m, zone.treeline_m), max(spot.elev_m, zone.treeline_m))
     else:
         plan, spot = "A", zone.plan_a
         aspects = tuple(a for a in spot.aspects if a not in lee)
-        band = (min(zone.trailhead.elev_m, spot.elev_m), max(zone.trailhead.elev_m, spot.elev_m))
+        band = (min(zone.plan_b.elev_m, spot.elev_m), max(zone.plan_b.elev_m, spot.elev_m))
         if not aspects:  # loading is below slab-risk level here, but nothing is unloaded
             aspects = spot.aspects
             flags.append("Every Plan A aspect is wind-loaded: no unloaded option, assess slabs carefully")
