@@ -56,15 +56,6 @@ Zone selection for `sync`, `rank`, `notify` and `outlook`: `--all` (every zone) 
 | `powline notify [day] [-r R \| --all]` | Telegram briefing (skipped if token/chat id unset) |
 | `powline log <zone> --date YYYY-MM-DD` | Post-tour log (asks four questions) to DuckDB + appended to the note |
 
-### Interpreting `rank` output
-
-- **Score bands:** `75+` is a prime storm cycle, `55–74` a solid tour, `<50` low-tide or wind-scoured. The practical
-  ceiling is ~85–90, because major storms usually trigger `CAIC 3` penalties.
-- **`72h SWE / depth`** is trailing SNOTEL ground truth (negative depth = settling). `Ridge wind` and `Plan` apply to
-  the target tour day.
-- **`SLAB`** means ridge winds `>25 mph` in an hour with snowfall (≥0.02 in) in that hour or the 6 h before, even if tour-day wind is lighter.
-  **`Safe aspect / band (ft)`** lists the non-wind-loaded aspects and elevation range for the recommended plan.
-
 Zone slugs by region:
 
 - `front-range`: `berthoud-pass loveland-pass jones-pass butler-gulch brainard-lake hidden-valley cameron-pass`
@@ -77,12 +68,139 @@ Zone slugs by region:
 Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Range, Aspen), 3480 Mayflower Gulch,
 3400 Sawatch/Gunnison, 3500 San Juans.
 
+## Reading `rank` output
+
+`rank` is a **trip-planning input**: it helps you decide where to look harder before you go. It is not a hazard
+assessment and it does not replace the CAIC forecast, your field observations, or group decision-making. Read
+this section once in full before you rely on any number in the table.
+
+Example (`powline rank`, run Friday 2026-12-04 for Saturday):
+
+```
+Zone                                 Score  CAIC            Base (72h SWE / depth)             Ridge wind         Safe aspect / band (ft)  Plan
+Monarch Pass                         57     3 Considerable  20" base (+0.6" / +5.0") +1" fcst  17 mph SW          N/NE 10,988-11,155       Plan B (<30° trees)
+Berthoud Pass                        55     2 Moderate      8" base (+0.4" / +0.0") +2" fcst   11G23 mph W        E/NE 10,568-11,857       Plan A (steep)
+Twin Lakes / Independence Pass East  50     3 Considerable  19" base (+0.4" / +2.0") +2" fcst  15G31 mph SW SLAB  E/NE 11,096-11,155       Plan B (<30° trees)
+Hoosier Pass                         48     2 Moderate      14" base (+0.3" / +1.0") +3" fcst  17 mph W SLAB      E/NE 10,833-10,991       Plan B (<30° trees)
+```
+
+Rows are sorted by **Score only**. A Considerable zone can rank above a Moderate one (Monarch above Berthoud here):
+the danger rating changes the plan and subtracts points, but it does not move a zone to the bottom.
+
+### `Score` (0-100): riding quality, not safety
+
+The score estimates how good the riding is likely to be. **A high score never means lower hazard.** The things that
+make snow good (fresh snow, wind-deposited snow, cold temperatures) are often the same things that build slabs.
+
+| Term | Max | How it is computed |
+| --- | --- | --- |
+| New snow | 35 | `max(SNOTEL 72h depth change, model snowfall over the past 72 h)` + model snowfall over the **next 48 h from run time**. Full points at 12". |
+| SWE | 10 | SNOTEL 72h SWE change (if missing, 10% of the new-snow figure). Full points at 1.2". |
+| Wind loading | 15 | Share of the zone's primary riding aspects that are leeward to the window-mean wind (see `Ridge wind`). **Loaded aspects add points.** |
+| Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00. Full points at ≤15 °F, zero at ≥32 °F. |
+| Snowboard terrain | 25 | `2.5 × (fall_line − round(2 × flat_exit_mi))`, from the zone catalog. Rewards direct fall lines and short flat exits. |
+| Thin base | −10 | Below a 24" SNOTEL base: `−0.6` per inch short, capped at −10. Means early-season rocks and stumps. |
+| Danger | −24 | Applies only when Plan A is suppressed: `−8 × (rating − 2)`, with no or expired rating counted as 3. That gives −8 at Considerable, −16 High, −24 Extreme, and −8 when wind-slab suppression happens at Low or Moderate. **Halved** when Plan B is sheltered trees. |
+
+Rough bands: `75+` is a prime storm cycle, `55-74` a solid tour, `50-54` marginal, `<50` low-tide, wind-scoured or
+thin. The practical ceiling is ~85-90, because big storms usually bring Considerable and its penalty.
+
+The score is a **snapshot relative to when you run it**: the forward-48 h snowfall is counted from now, not from the
+tour day. A Thursday score for Saturday and a Friday-night score for Saturday will differ. Re-run the evening
+before.
+
+### `CAIC`
+
+The single `danger_level` CAIC is publishing **right now** for the forecast polygon that contains the zone's Plan A
+point, with the name (1 Low … 5 Extreme). Keep in mind:
+
+- It is the rating in force **when the data was synced**, not a forecast for the tour day. `rank saturday` run on
+  Thursday shows Thursday's rating.
+- It is one number for the zone. It carries no elevation bands, no avalanche problems, no aspect/elevation rose, no
+  likelihood or size. Read the full forecast at [avalanche.state.co.us](https://avalanche.state.co.us) for all of that.
+- `No CAIC rating` (no polygon matched, or the rating expired) is **treated as Considerable**: Plan A suppressed,
+  Considerable penalty applied.
+
+### `Base (72h SWE / depth)` and `+N" fcst`
+
+Format: `20" base (+0.6" / +5.0") +1" fcst`.
+
+- **`20" base`**: latest snow depth at the zone's SNOTEL station. Omitted when the depth sensor is missing or more
+  than a day behind the station's newest reading (a dead sensor).
+- **`(+0.6" / +5.0")`**: change over the last 72 h in **SWE** (water) and **snow depth**, signed. A negative depth
+  change means settlement or melt, not new snow. `n/a` means a sensor is missing or dead for that window.
+  New-snow density (SWE ÷ depth) only appears in the `plan` briefing.
+- **`+1" fcst`** (cyan): Open-Meteo model snowfall for the **tour calendar day** (00-24 h). Shown only when ≥0.5".
+- The station is the nearest SNOTEL above 9,000 ft within 40 km of Plan A. It is a single point, often in a sheltered
+  clearing at a different elevation and aspect than your line. Treat it as a trend, not as what you will find on
+  the slope.
+
+### `Ridge wind`
+
+Format: `15G31 mph SW` or `17 mph W`.
+
+- **Speed** (`15`): mean Open-Meteo **80 m model wind** at the Plan A grid point, 06:00-16:00 on the tour day. This is
+  a weather-model value at a coarse grid cell, not a ridgetop station.
+- **`G31`**: the 06:00-16:00 peak of the 80 m wind and 10 m gusts. Shown only when it is ≥10 mph above the mean.
+- **Direction** (`SW`): the wind is **from** this direction. It is the vector mean over the **whole window** (72 h ago
+  to tour day 16:00), not just the tour day, because that is when loading happened.
+- If the tour day is beyond the forecast, the window mean speed is shown with no gust.
+
+**The speed and the loading/slab logic use different windows.** Loading uses the window-mean speed and direction:
+under 10 mph nothing counts as loaded; at or above, the three aspects within ±67.5° of downwind are leeward (wind
+from W loads NE/E/SE). A calm tour-day number can sit next to heavily loaded aspects.
+
+### `SLAB`
+
+A red `SLAB` means that at some hour in the window (72 h ago to tour day 16:00) the 80 m wind was **>25 mph** with
+**≥0.02" snowfall** in that hour or the 6 h before. It flags recent wind-slab formation, so it can appear next to a
+light tour-day wind (`9 mph W SLAB`). When SLAB is set and **every** Plan A aspect is leeward, Plan A is suppressed
+even at Low/Moderate (Hoosier Pass above).
+
+### `Safe aspect / band (ft)`
+
+Read "safe" as **"not wind-loaded according to the model wind."** It says nothing about persistent slabs, wet
+snow, cornices, terrain traps or anything else in the CAIC problem list.
+
+- **Plan A**: Plan A's catalog aspects minus the leeward ones. The band runs from the Plan B pin elevation to the
+  Plan A pin elevation.
+- **Plan B**: Plan B's catalog aspects. The band runs from the Plan B pin elevation to the zone's `treeline_m`.
+- These are elevations of the catalog pins, **not** CAIC's Below/Near/Above Treeline bands.
+- **Gotcha:** if every Plan A aspect is leeward but SLAB is off, Plan A stays recommended and this column lists the
+  loaded aspects anyway (there is no unloaded option). `rank` does not print a warning for this; the `plan` briefing
+  does. If the listed aspects are downwind of the `Ridge wind` direction, treat them as loaded.
+
+### `Plan`
+
+- **`Plan A (steep)`**: the catalog's ≥30° line. Offered only at Low/Moderate with a current rating and no
+  slab-driven suppression.
+- **`Plan B (<30° trees)`**: the catalog's lower-angle, below-treeline gladed alternative. Chosen at Considerable, with
+  no or expired rating, or when SLAB plus all-aspects-loaded suppresses Plan A. Below 30° is the catalog's slope
+  estimate: check for steeper rollovers and for runout from steeper terrain above.
+- **`NO TOUR`**: High or Extreme. Stay out of avalanche terrain.
+
+These are threshold rules, not an ATES rating, and not the decision your group makes at the trailhead.
+
+### Red lines under the table
+
+Only four conditions print as `⚠` lines under the table, each followed by the affected zones (or `all zones`):
+CAIC rating expired, forecast cache >12 h old, SNOTEL >48 h old, and High/Extreme. Every other flag (thin base,
+wind loading by aspect, "avoid wind-loaded X", "every Plan A aspect is wind-loaded") appears only in the
+`powline plan <zone>` briefing. **Run `plan` on any zone you are seriously considering.**
+
+### What powline does not know
+
+Avalanche problem types, persistent weak layers, recent avalanche activity, field observations (cracking,
+collapsing, whumpfs), snowpack tests, terrain traps, cornices, your group's experience or the human factors on
+the day. Those come from the CAIC forecast and observations and from your own field assessment.
+
 ## How it decides
 
 - CAIC zones are never hardcoded: each zone's Plan A point is matched by point-in-polygon against the polygons
   CAIC is publishing now.
 - Score (0-100): new snow 35, SWE 10, wind loading onto the zone's aspects 15, cold snow 15, fall-line/flat-exit 25,
-  minus a penalty when Plan A is suppressed (halved if Plan B is sheltered trees).
+  minus a thin-base penalty (up to 10) and a penalty when Plan A is suppressed (halved if Plan B is sheltered trees).
+  See [Reading `rank` output](#reading-rank-output) for the formulas.
 - Hard overrides: CAIC 3 **or no/expired CAIC rating** suppresses the steep Plan A and recommends the <30° Plan B.
   CAIC 4-5 gives **NO TOUR**. Ridge wind (80 m) > 25 mph during or within 6 h after snowfall raises a wind-slab
   flag; if every Plan A aspect is then wind-loaded, Plan A is suppressed too.
