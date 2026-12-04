@@ -125,3 +125,10 @@ def test_verified_zones_have_local_beta() -> None:
     from powline.zones import ZONES
 
     assert all(z.local_beta for z in ZONES if z.verified)
+
+
+def test_ski_pays_less_for_long_flat_exits() -> None:
+    z = BY_SLUG["brainard-lake"]  # fall_line 6, 1.5 mi flat exit
+    assert (z.terrain_score(), z.terrain_score("ski")) == (3, 5)
+    board, ski = assess(z, props(2), TEL, STORM), assess(z, props(2), TEL, STORM, "ski")
+    assert ski.score - board.score == 5.0

@@ -7,9 +7,14 @@ Only zones with verified=True have been checked on CalTopo; verify every line be
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Literal
 
 TREELINE_M = 3350  # ~11,000 ft; default (Front Range) treeline
 M_TO_FT = 3.28084
+
+
+Sport = Literal["snowboard", "ski"]
+FLAT_EXIT_COST: dict[str, float] = {"snowboard": 2.0, "ski": 0.5}  # terrain points lost per mile of flat exit
 
 
 @dataclass(frozen=True)
@@ -31,7 +36,7 @@ class Zone:
     aspects: tuple[str, ...]  # primary riding aspects
     plan_a: Spot  # >=30 deg line
     approach_mi: float
-    flat_exit_mi: float  # long flat exits are miserable on a snowboard
+    flat_exit_mi: float  # long flat exits are miserable on a snowboard, a skate on skis
     fall_line: int  # 0-10: how direct the fall line is
     sheltered_b: bool  # Plan B is sheltered trees
     turnaround: str  # HH:MM local
@@ -43,9 +48,8 @@ class Zone:
     gate: bool = False  # resort boundary gate: excluded from rankings unless --gates
     resort_pass: str = ""  # Ikon / Epic / Independent (gates only)
 
-    @property
-    def board_score(self) -> int:
-        return max(0, self.fall_line - round(2 * self.flat_exit_mi))
+    def terrain_score(self, sport: Sport = "snowboard") -> int:
+        return max(0, self.fall_line - round(FLAT_EXIT_COST[sport] * self.flat_exit_mi))
 
 
 ZONES: tuple[Zone, ...] = (

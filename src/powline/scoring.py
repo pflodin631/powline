@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from .analysis import SLAB_WIND_MPH, Storm, Tel, compass, wind_aspects
 from .models import CaicProps
-from .zones import M_TO_FT, Zone
+from .zones import M_TO_FT, Sport, Zone
 
 DANGER_NAMES = {1: "Low", 2: "Moderate", 3: "Considerable", 4: "High", 5: "Extreme"}
 UNKNOWN_DANGER = "No CAIC rating"
@@ -97,7 +97,7 @@ class Assessment:
         return [f for f in self.flags if f in ALERTS]
 
 
-def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) -> Assessment:
+def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sport: Sport = "snowboard") -> Assessment:
     lvl = caic.danger_level if caic else -1
     lee, _ = wind_aspects(storm.wind_mph, storm.wind_from_deg)
     # Fail safe: no usable rating is treated like Considerable.
@@ -125,7 +125,7 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
         pts += 15 * sum(a in lee for a in zone.aspects) / len(zone.aspects)
     if storm.temp_f is not None:
         pts += 15 * min(1.0, max(0.0, (32 - storm.temp_f) / 17))
-    pts += 2.5 * zone.board_score
+    pts += 2.5 * zone.terrain_score(sport)
     base = tel.base_depth_in if tel else None
     if penalty := thin_base_penalty(base):
         pts -= penalty

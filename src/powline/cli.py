@@ -27,7 +27,7 @@ from .service import (
 from .sources import FORECAST_DAYS, now_local
 from .zones import BY_SLUG, REGIONS, ZONES, Zone, nearest_region, select_zones
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry snowboard briefings.")
+app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry ski and snowboard briefings.")
 console = Console()
 REGION = typer.Option(None, "--region", "-r", help="Region slug (see REGIONS), overrides the home radius")
 ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
@@ -107,7 +107,7 @@ def _rows(days: list[date], zones: tuple[Zone, ...]) -> list[list[Assessment]]:
         except (httpx.HTTPError, ValueError) as e:
             err.print(f"[yellow]Auto-sync failed ({e}); using cached data if any.[/yellow]")
     try:
-        return [assess_all(db, d, now_local(), zones) for d in days]
+        return [assess_all(db, d, now_local(), zones, Settings().sport) for d in days]
     except NoData as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
@@ -229,7 +229,7 @@ def watch(
         except (httpx.HTTPError, ValueError) as e:
             err.print(f"[yellow]Sync failed ({e}); using cached data if any.[/yellow]")
     try:
-        hits = watch_triggers(db, weekend_dates(now.date()), now, zs, threshold_in)
+        hits = watch_triggers(db, weekend_dates(now.date()), now, zs, threshold_in, Settings().sport)
     except NoData as e:
         err.print(str(e))
         raise typer.Exit(1) from None
@@ -287,7 +287,7 @@ def log(
     # store per-day snapshots if calibration needs exact history
     now = min(now_local(), datetime.combine(tour, time(12)))
     try:  # cache only: no network, NULL telemetry when that day was never synced
-        a: Assessment | None = assess_all(db, tour, now, (BY_SLUG[zone_slug],))[0]
+        a: Assessment | None = assess_all(db, tour, now, (BY_SLUG[zone_slug],), Settings().sport)[0]
     except NoData:
         a = None
     db.save_tour_log(

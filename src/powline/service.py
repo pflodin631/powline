@@ -13,7 +13,7 @@ from .db import DB
 from .models import DENVER
 from .scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
 from .sources import fetch_caic, fetch_forecast, fetch_snotel, fetch_stations, nearest_station
-from .zones import ZONES, Zone
+from .zones import ZONES, Sport, Zone
 
 
 class NoData(Exception):
@@ -54,7 +54,9 @@ async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequ
     return log
 
 
-def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES) -> list[Assessment]:
+def assess_all(
+    db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES, sport: Sport = "snowboard"
+) -> list[Assessment]:
     """Score every zone from cached data, best first. Raises NoData if never synced."""
     features = db.load_caic()
     aware = now.replace(tzinfo=DENVER)
@@ -74,7 +76,7 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
             props, warn = None, [EXPIRED, *warn]  # fail closed: treated as no rating
         if tel and now.date() - tel.as_of > timedelta(days=2):
             warn.append(STALE_SNOTEL)
-        a = replace(assess(z, props, tel, storm_summary(fc, now, tour)), corn_window=corn_window(fc, tour, z))
+        a = replace(assess(z, props, tel, storm_summary(fc, now, tour), sport), corn_window=corn_window(fc, tour, z))
         # CAIC rarely publishes Sunday before Saturday: carry the latest unexpired rating forward, marked (est)
         if tour.weekday() == 6 and props and (props.end_date is None or props.end_date < sunday_start):
             a = replace(a, caic_provisional=True)
@@ -142,14 +144,14 @@ GREEN_SWE_IN = 0.5
 
 
 def watch_triggers(
-    db: DB, tours: Sequence[date], now: datetime, zones: Sequence[Zone], threshold_in: float
+    db: DB, tours: Sequence[date], now: datetime, zones: Sequence[Zone], threshold_in: float, sport: Sport = "snowboard"
 ) -> list[tuple[date, Assessment, str, str]]:
     """Unsent (tour, assessment, trigger, reason) for powder dumps and post-storm danger drops."""
     # one issuance back, not one snapshot: every rank/notify sync adds a snapshot and would hide the drop
     before = db.load_caic(hours_back=20)
     out: list[tuple[date, Assessment, str, str]] = []
     for tour in tours:
-        for a in assess_all(db, tour, now, zones):
+        for a in assess_all(db, tour, now, zones, sport):
             fired: list[tuple[str, str]] = []
             if (f := a.forecast_snow_in) is not None and f >= threshold_in:
                 fired.append((POWDER, f'{f:.1f}" forecast'))
