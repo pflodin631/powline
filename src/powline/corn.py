@@ -21,7 +21,10 @@ def _hhmm(h: float) -> str:
 
 
 def corn_window(fc: Forecast, tour: date, zone: Zone) -> str | None:
-    """None when there is no freeze-thaw cycle; otherwise e.g. "E/SE ~09:00–11:30; S ~10:30–13:00"."""
+    """None when there is no freeze-thaw cycle or softening only starts at/after turnaround.
+
+    Otherwise e.g. "E/SE ~09:00–11:30; S ~10:30–13:00".
+    """
     h = fc.hourly
     plan_a_ft = zone.plan_a.elev_m * M_TO_FT
     # shortcut: Open-Meteo is queried at summit_m, so lapse-adjust temps down to Plan A; fetch at plan_a if it matters
