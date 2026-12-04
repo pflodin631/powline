@@ -228,6 +228,9 @@ def watch(
     zs = tuple(
         z for z in select_zones(s.home_lat, s.home_lon, s.max_radius_mi, everything=all_, gates=gates) if z.verified
     )
+    if not zs:  # cron would otherwise exit 0 and never alert
+        err.print(f"No zones within {s.max_radius_mi:.0f} mi of home; use --all.")
+        raise typer.Exit(1)
     db, now = _db(), now_local()
     if not no_sync:
         try:
