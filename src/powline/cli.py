@@ -106,7 +106,7 @@ def rank(day: str = typer.Argument("saturday"), region: str | None = REGION, all
             a.zone.name,
             f"{a.score:.0f}",
             a.danger_label,
-            briefing.snow_text(a) + (f" [cyan]{briefing.fcst_text(a)}[/cyan]" if briefing.fcst_text(a) else ""),
+            briefing.snow_text(a) + (f" [cyan]{x}[/cyan]" if (x := briefing.fcst_text(a)) else ""),
             briefing.wind_text(a) + (" [red]SLAB[/red]" if a.storm.slab_risk else ""),
             "-"
             if a.plan == "NONE"

@@ -36,6 +36,14 @@ def test_snotel_depth_only_station_still_gives_base() -> None:
     assert t and t.base_depth_in == 8.0 and t.base_swe_in is None and t.swe == (None, None, None)
 
 
+def test_snotel_swe_deltas_survive_depth_only_latest_day() -> None:
+    d = date(2026, 12, 2)
+    obs = [DayObs(day=d - timedelta(days=k), wteq=10.0 - 0.5 * k, snwd=40.0 - k) for k in range(1, 5)]
+    t = snotel_summary([*obs, DayObs(day=d, snwd=42.0)])
+    # SWE deltas anchor on the newest WTEQ day (d-1), depth deltas on d
+    assert t and t.swe == (0.5, 1.0, 1.5) and t.depth == (3.0, 4.0, 5.0) and t.as_of == d
+
+
 def test_compass_and_wind_loading() -> None:
     assert compass(263) == "W" and compass(359) == "N" and angle_diff(350, 10) == 20
     lee, scoured = wind_aspects(20, 270)  # west wind loads east-facing slopes
