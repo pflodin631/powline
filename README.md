@@ -9,6 +9,36 @@ limit it to zones within `MAX_RADIUS_MI`; without one it uses every zone.
 `src/powline/zones.py` on CalTopo or Garmin Explore before you rely on them. All 22 zones are `verified=True` (Plan
 A/Plan B pins audited on CalTopo, elevations from USGS EPQS), but slope bands are still approximate.
 
+## Step by step (first time)
+
+New to this? Do these steps in order. Type each command in a terminal and press Enter.
+
+1. **Install uv.** It runs powline for you.
+   `curl -LsSf https://astral.sh/uv/install.sh | sh`
+   Then close the terminal and open a new one.
+2. **Get powline.**
+   `git clone https://github.com/pflodin631/powline.git && cd powline`
+3. **Set it up.** This takes a minute the first time.
+   `uv sync`
+4. **Tell it where you live (optional).** Run `cp .env.example .env`, open `.env` in a text editor, remove the `#`
+   in front of `HOME_LAT` and `HOME_LON`, and put in your own numbers. Without this, powline looks at every zone in
+   Colorado.
+5. **See which zones look good this weekend.**
+   `uv run powline rank`
+   You get a table. Higher score means better snow. **It does not mean safer.** Look at the `Plan` column too.
+6. **Pick a zone and make your plan.** Use the zone's short name from the list under [Commands](#commands), e.g.
+   `uv run powline plan berthoud-pass`
+   This writes two files to the `output` folder: a `.md` briefing to read and a `.gpx` file for your GPS or phone map.
+7. **Read the briefing.** It shows the plan, the safe aspects, the turnaround time and a text to send a friend
+   before you leave.
+8. **Read the real avalanche forecast** at [avalanche.state.co.us](https://avalanche.state.co.us). Always. powline
+   is a helper, not the forecast.
+9. **Send the check-in text** from the briefing to someone who stays home, so they know where you are and when to
+   worry.
+10. **Go, and turn around on time.** If it feels wrong out there, go home.
+
+Want to add your own spot? Run `uv run powline guide caltopo`, then `uv run powline add` and answer the questions.
+
 ## Quick start
 
 Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
@@ -46,6 +76,9 @@ DB_PATH=data/powline.duckdb
 OUTPUT_DIR=output
 ```
 
+For Telegram, create a bot with @BotFather to get the token, send the bot a message, then open
+`https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id` from the reply.
+
 Zone selection for `sync`, `rank`, `notify` and `outlook`: `--all` (every zone) beats `--region <slug>` / `-r`
 (or `DEFAULT_REGION`), which beats the `MAX_RADIUS_MI` circle around `HOME_LAT`/`HOME_LON`. Resort boundary gate
 zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`, `watch`, `trip`).
@@ -62,7 +95,7 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
 | `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Telegram briefing (skipped if token/chat id unset) |
 | `powline watch [--threshold-in 6.0] [--no-sync] [--all] [--gates]` | Weekend powder alarm for zones within `MAX_RADIUS_MI` of home (every zone with `--all` or no home; ignores region): Telegram only when a new trigger fires, otherwise silent |
-| `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
+| `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS\|RECON] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
 | `powline log --list` | Table of logged quality vs predicted score |
 | `powline trip [--days 1-7] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday; days past the 7-day forecast are skipped) |
 | `powline add [--name N --plan-a LAT,LON --plan-b LAT,LON -r R --gate \| --recon --approach-mi M --flat-exit-mi M --beta "..."]` | Add your own spot (asks for what you leave out); see [Your own spots](#your-own-spots) |
@@ -91,11 +124,14 @@ tags it `(custom)`. Place the pins first: `powline guide caltopo`.
 
 - It measures each pin with USGS EPQS: elevation, plus slope and downhill aspect from points 30 m north, south,
   east and west. That takes 30-60 s, and EPQS covers the US only.
-- It warns when Plan A measures under 28° or over 45°, when Plan B measures 30° or more, and when Plan B sits at or
-  above the region's treeline. In a terminal it asks before saving a spot with warnings; from a script it saves.
-- It prints the nearest SNOTEL station. `sync` picks that station itself, so nothing about it is stored.
+- It warns when Plan A measures under 28° or over 45°, when a recon pin or Plan B measures 30° or more, and when
+  Plan B sits at or above the region's treeline. In a terminal it asks before saving a spot with warnings; from a
+  script it saves nothing and exits with code 1.
+- It prints the nearest SNOTEL station. `sync` finds the same station itself, so it is not saved in `zones.toml`.
 - Defaults you can change in `zones.toml`: `fall_line = 6` (the catalog median; it drives the Terrain score),
   `turnaround = "12:30"`, the region's most common `treeline_m`, and `verified = true`.
+- A spot you write by hand needs `slope_deg` on every pin, e.g. `slope_deg = [30, 38]`; without it powline stops
+  with "Bad custom zones file". Without `verified = true` it shows `(unverified)` and `watch` skips it.
 - `--recon` saves one pin under 30° for conditions only. It is scored like any zone, but its plan is
   `Recon (<30°)`, never Plan A or B, and it falls back to NO TOUR at High or Extreme danger or when the CAIC rating
   is missing or expired.
@@ -214,6 +250,8 @@ snow, cornices, terrain traps or anything else in the CAIC problem list.
   no or expired rating, or when SLAB plus all-aspects-loaded suppresses Plan A. The 30° figure is the catalog's
   estimate, so check for steeper rollovers and for runout from steeper terrain above.
 - `NO TOUR`: High or Extreme. Stay out of avalanche terrain.
+- `Recon (<30°)`: a custom `--recon` spot at Low, Moderate or Considerable. Conditions only, no Plan A/B advice. It
+  turns to NO TOUR at High or Extreme and when the CAIC rating is missing or expired.
 - `Stay inbounds`: a resort gate zone whenever Plan A is suppressed (Considerable and up, or no rating). Patrolled
   terrain stays open, so the danger penalty is a flat -4 instead of the Plan B penalty.
 
@@ -241,16 +279,10 @@ powline has no data on avalanche problem types, persistent weak layers, recent a
 observations (cracking, collapsing, whumpfs), snowpack tests, terrain traps, cornices, your group's experience or
 the human factors on the day. Get those from the CAIC forecast and observations and from your own field assessment.
 
-## How it decides
+## How `watch` and `trip` decide
 
-- CAIC zones are never hardcoded: each zone's Plan A point is matched by point-in-polygon against the polygons
-  CAIC is publishing now.
-- Score (0-100): new snow 35, SWE 10, wind loading onto the zone's aspects 15, cold snow 15, fall-line/flat-exit 25,
-  minus a thin-base penalty (up to 10) and a penalty when Plan A is suppressed (halved if Plan B is sheltered trees).
-  See [Reading `rank` output](#reading-rank-output) for the formulas.
-- Hard overrides: CAIC 3 or a missing/expired CAIC rating suppresses the steep Plan A and recommends the <30° Plan B.
-  CAIC 4-5 gives NO TOUR. Ridge wind (80 m) > 25 mph during or within 6 h after snowfall raises a wind-slab
-  flag; if every Plan A aspect is then wind-loaded, Plan A is suppressed too.
+Scores and plans work as in [Reading `rank` output](#reading-rank-output).
+
 - `watch` fires a powder dump when tour-day forecast snow is at or above `--threshold-in`, and a post-storm green
   light when a zone's CAIC rating drops from Considerable+ in the snapshot ~20 h older than the latest (about one
   CAIC issuance back) to Low/Moderate now, with at least 0.5" of 72 h SWE. Each (date, zone, trigger) is recorded
@@ -260,8 +292,6 @@ the human factors on the day. Get those from the CAIC forecast and observations 
   your home region (`DEFAULT_REGION`, else the region nearest `HOME_LAT`/`HOME_LON`) by 8+ points; with neither
   set there is no home region to compare against. Days after the published CAIC day reuse the current rating, so
   treat them as forecast-only.
-- Stale data is flagged: forecast cache older than 12 h, SNOTEL older than 48 h, expired CAIC rating.
-- The nearest station above 9,000 ft within 40 km is cached per zone on first sync.
 
 ## Weekly timer (Thursday 18:00 Mountain, systemd user units)
 

@@ -35,7 +35,7 @@ from .zones import Spot, Zone, all_zones, nearest_region, select_zones, zone_tom
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry ski and snowboard briefings.")
 console = Console()
-REGION = typer.Option(None, "--region", "-r", help="Region slug (see REGIONS), overrides the home radius")
+REGION = typer.Option(None, "--region", "-r", help="Region slug, overrides the home radius")
 ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
 DAY = typer.Argument(None, help="Weekday name (default: the coming weekend, Saturday + Sunday)")
 DATE = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD, a single day (overrides DAY)")
@@ -523,7 +523,7 @@ def add(
     warnings = terrain_warnings(zone)
     for w in warnings:
         console.print(f"⚠ {w}", style="yellow", markup=False)
-    if warnings and ask and not typer.confirm("Save anyway?", default=False):
+    if warnings and not (ask and typer.confirm("Save anyway?", default=False)):  # scripts never save past a warning
         raise typer.Exit(1)
     path = zones_file()
     path.parent.mkdir(parents=True, exist_ok=True)

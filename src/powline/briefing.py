@@ -55,7 +55,7 @@ def snow_text(a: Assessment) -> str:
 
 def _spot_text(s: Spot) -> str:
     lo, hi = s.slope_deg
-    slope = "n/a" if not hi else f"{hi}°" if lo == hi else f"{lo}-{hi}°"  # lo == hi: one measured value (`add`)
+    slope = f"{hi}°" if lo == hi else f"{lo}-{hi}°"
     return f"{s.name}: {s.lat:.5f}, {s.lon:.5f}, {ft(s.elev_m):,} ft, slope {slope}"
 
 

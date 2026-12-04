@@ -91,7 +91,7 @@ def test_add_warns_on_mellow_plan_a_and_high_plan_b(env: Path) -> None:
     b = f"{A[0] - 0.001},{A[1]}"  # 111 m south: uphill, so higher still
     args = ["add", "--name", "Low Angle", "--plan-a", f"{A[0]},{A[1]}", "--plan-b", b]
     r = runner.invoke(app, args, env={"COLUMNS": "300"})
-    assert r.exit_code == 0, r.output  # not a terminal: warnings print, the spot is still saved
+    assert r.exit_code == 1 and not zones_file().exists(), r.output  # not a terminal: warn, save nothing
     assert "under 28°: use --recon" in r.output and "at or above the front-range treeline" in r.output
 
 
