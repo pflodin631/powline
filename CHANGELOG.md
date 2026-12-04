@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-04
 
 ### Added
 - `rank` tags zones whose pins are not CalTopo-verified yet with `(unverified)` after the name.
