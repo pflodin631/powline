@@ -45,6 +45,7 @@ def test_home_radius_region_and_all() -> None:
     assert len(select_zones(*HOME, 1.0, everything=True, gates=True)) == 22
     assert select_zones(*HOME, 1.0) == ()
     assert len(select_zones(None, None, 1.0)) == 18  # no home: every tour zone
+    assert {z.region for z in select_zones(None, None, 1.0, region="sawatch")} == {"sawatch"}  # region without home
     assert nearest_region(*HOME) == "front-range" and nearest_region(37.27, -107.88) == "san-juans"
     assert nearest_region(None, None) is None
 

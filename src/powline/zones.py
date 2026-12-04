@@ -493,8 +493,10 @@ def select_zones(
     """--all beats region beats radius from home (Plan A distance); no home means every zone.
     Resort gates only with gates=True."""
     zones = [z for z in zones if gates or not z.gate]
-    if everything or lat is None or lon is None:
+    if everything:
         return tuple(zones)
     if region:
         return tuple(z for z in zones if z.region == region)
+    if lat is None or lon is None:
+        return tuple(zones)
     return tuple(z for z in zones if haversine_mi(lat, lon, z.plan_a.lat, z.plan_a.lon) <= radius_mi)
