@@ -88,6 +88,8 @@ def test_band_and_sms_use_plan_coordinates() -> None:
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     for x, spot in ((a, z.plan_a), (b, z.plan_b)):
         assert f"{spot.lat:.5f}, {spot.lon:.5f}" in checkin_sms(x, TOUR, "", s)
+    for v in (None, ""):
+        assert "Vehicle" not in checkin_sms(a, TOUR, "", Settings(_env_file=None, vehicle_info=v))  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize(("base", "penalty"), [(8.0, 10), (23.0, 1), (24.0, 0), (None, 0)])

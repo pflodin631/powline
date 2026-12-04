@@ -82,17 +82,9 @@ def test_full_flow(env: Path) -> None:
     r = runner.invoke(app, ["plan", "hidden-valley", "--date", "2026-12-05", "--partner", "Alex"])
     assert r.exit_code == 0, r.output
     md = (env / "out" / "2026-12-05-hidden-valley.md").read_text()
-    for needle in (
-        "Splitboard Package: $60.57",
-        "Avalanche Package",
-        "20.5",
-        "+18°",
-        "SOL Escape Bivy",
-        "Green Subaru",
-        "HARD OVERDUE ALARM: Sat 2026-12-05 14:30",
-        "Poacher 32L",
-    ):
+    for needle in ("Vehicle: Green Subaru", "HARD OVERDUE ALARM: Sat 2026-12-05 14:30"):
         assert needle in md, needle
+    assert "checklist" not in md and "packing list" not in md
     assert (env / "out" / "2026-12-05-hidden-valley.gpx").read_text().count("<wpt") == 2
 
     r = runner.invoke(app, ["log", "hidden-valley", "--date", "2026-12-05", "--quality", "7", "--notes", "wind buff"])
