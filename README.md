@@ -26,7 +26,7 @@ uv run powline plan berthoud-pass --date 2026-12-12 --partner "Sam"
 For `rank` and `notify` the day is optional: without a day or `--date` they cover the coming weekend (Saturday and
 Sunday on weekdays, today and tomorrow on Saturday, today on Sunday), and `notify` sends both days in one message.
 `plan` defaults to the coming Saturday. `rank`, `notify` and `plan` fetch fresh data on their own when the
-cache is missing or older than 12 h, so you rarely need `powline sync` by hand (use it in a timer, or to refresh
+cache is missing or older than 1 h, so you rarely need `powline sync` by hand (use it in a timer, or to refresh
 early). If the fetch fails they fall back to cached data and flag it as stale.
 
 Settings live in `.env` (all optional):
