@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from .analysis import SLAB_WIND_MPH, Storm, Tel, compass, wind_aspects
 from .models import CaicProps
-from .zones import Zone
+from .zones import M_TO_FT, Zone
 
 DANGER_NAMES = {1: "Low", 2: "Moderate", 3: "Considerable", 4: "High", 5: "Extreme"}
 UNKNOWN_DANGER = "No CAIC rating"
@@ -36,6 +36,7 @@ class Assessment:
     safe_aspects: tuple[str, ...]
     band_m: tuple[int, int]
     flags: list[str] = field(default_factory=list)
+    caic_provisional: bool = False  # Sunday rating carried forward from the latest published one
 
     @property
     def base_depth_in(self) -> float | None:
@@ -60,7 +61,28 @@ class Assessment:
     @property
     def danger_label(self) -> str:
         lvl = self.caic.danger_level if self.caic else 0
-        return f"{lvl} {DANGER_NAMES[lvl]}" if lvl in DANGER_NAMES else UNKNOWN_DANGER
+        est = " (est)" if self.caic_provisional else ""
+        return f"{lvl} {DANGER_NAMES[lvl]}{est}" if lvl in DANGER_NAMES else UNKNOWN_DANGER
+
+    @property
+    def tactical_notes(self) -> tuple[str, ...]:
+        s, spot = self.storm, self.zone.plan_a
+        lee, _ = wind_aspects(s.wind_mph, s.wind_from_deg)
+        loaded = [x for x in spot.aspects if x in lee]  # lee is empty below 10 mph; slab risk implies >25
+        safe = [x for x in spot.aspects if x not in loaded]
+        notes: list[str] = []
+        if self.plan == "A" and loaded:
+            d = compass(s.wind_from_deg)
+            notes.append(
+                f"{d} wind loads {'/'.join(loaded)} terrain — stick to unloaded {'/'.join(safe)} aspects."
+                if safe
+                else f"{d} wind loads all Plan A aspects ({'/'.join(loaded)}) — favor treed edges/scoured ribs "
+                "and watch convex rollovers."
+            )
+        fl, tmax = self.freezing_level_ft, self.max_temp_f
+        if (fl is not None and fl > spot.elev_m * M_TO_FT) or (tmax is not None and tmax >= 34.0):
+            notes.append("Freezing level rises above Plan A — tour early before solar aspects crust over.")
+        return tuple(notes)
 
     @property
     def line_label(self) -> str:

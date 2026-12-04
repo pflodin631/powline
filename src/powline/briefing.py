@@ -148,7 +148,9 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             f"- Turnaround: {z.turnaround} MT (hard)",
             f"- Overdue alarm: {overdue_at(a, tour):%H:%M} MT",
             f"- Parking: {z.parking}",
+            *([f"- Local beta: {z.local_beta}"] if z.local_beta else []),
             *([] if z.verified else [UNVERIFIED]),
+            *(["", "## Tactical notes", *[f"- {n}" for n in a.tactical_notes]] if a.tactical_notes else []),
             "",
             "## Mines ORC rental checklist",
             *[f"- [ ] {x}" for x in RENTALS],
@@ -208,6 +210,7 @@ def plain(text: str) -> str:
 def _card(i: int, a: Assessment) -> list[str]:
     s, lvl = a.storm, a.danger_label
     caic = f"CAIC {lvl.split()[0]} {lvl.split()[1][:3]}" if lvl[0].isdigit() else lvl
+    caic += " (est)" if a.caic_provisional else ""
     swe = a.tel.swe[2] if a.tel else None
     snow = [f'{swe:+.1f}" SWE'] if swe else []  # omit None and 0.0
     if x := fcst_text(a):
@@ -226,11 +229,14 @@ def _card(i: int, a: Assessment) -> list[str]:
     return lines
 
 
-def telegram_text(rows: list[Assessment], tour: date, top: int = 3) -> str:
-    """Telegram parse_mode=HTML message (all dynamic text escaped)."""
-    lines = [f"<b>powline: {tour:%a %Y-%m-%d}</b>", *map(_e, alert_lines(rows))]
-    for i, a in enumerate(rows[:top], 1):
-        lines += _card(i, a)
+def telegram_text(days: list[tuple[date, list[Assessment]]], top: int = 3) -> str:
+    """Telegram parse_mode=HTML message, one section per day (all dynamic text escaped)."""
+    lines = [f"<b>powline: {' + '.join(f'{d:%a %Y-%m-%d}' for d, _ in days)}</b>"]
+    for tour, rows in days:
+        lines += ["", f"<b>{tour:%A}</b>", *map(_e, alert_lines(rows))]
+        for i, a in enumerate(rows[:top], 1):
+            lines += _card(i, a)
+    lines.append("")
     lines.append(_e("Check CAIC before you go. Plan B = sheltered <30° fallback (verify terrain)."))
     return "\n".join(lines)
 

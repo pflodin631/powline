@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from powline.analysis import Storm, Tel
@@ -96,3 +98,28 @@ def test_thin_base_penalty_boundary(base: float | None, penalty: int) -> None:
     a, b = assess(z, props(2), deep, STORM), assess(z, props(2), thin, STORM)
     assert round(a.score - b.score) == penalty
     assert b.base_depth_in == base
+
+
+def test_tactical_notes_partial_full_and_warm() -> None:
+    z = BY_SLUG["berthoud-pass"]  # Plan A aspects E/NE at 3614 m (~11,857 ft)
+    partial = Storm(0.0, 0.0, 8000, "steady", 20.0, 18.0, 300, 20.0, False)  # NW loads E, not NE
+    assert assess(z, props(2), TEL, partial).tactical_notes == (
+        "NW wind loads E terrain — stick to unloaded NE aspects.",
+    )
+    full = Storm(0.0, 0.0, 8000, "steady", 20.0, 16.0, 270, 20.0, False)
+    (note,) = assess(z, props(2), TEL, full).tactical_notes
+    assert note.startswith("W wind loads all Plan A aspects (E/NE)")
+    calm = Storm(0.0, 0.0, 8000, "steady", 20.0, 5.0, 270, 8.0, False)
+    assert assess(z, props(2), TEL, calm).tactical_notes == ()
+    assert assess(z, props(3), TEL, full).tactical_notes == ()  # Plan B: no Plan A wind note
+    for warm in (replace(calm, freezing_level_ft=12000), replace(calm, max_temp_f=34.0)):
+        assert assess(z, props(2), TEL, warm).tactical_notes == (
+            "Freezing level rises above Plan A — tour early before solar aspects crust over.",
+        )
+    assert assess(z, props(2), TEL, replace(calm, freezing_level_ft=11000, max_temp_f=33.0)).tactical_notes == ()
+
+
+def test_verified_zones_have_local_beta() -> None:
+    from powline.zones import ZONES
+
+    assert all(z.local_beta for z in ZONES if z.verified)

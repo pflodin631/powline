@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Weekend mode: `rank` and `notify` with no day cover Saturday and Sunday (stacked tables, one Telegram message
+  grouped by day). `--date YYYY-MM-DD` runs a single day.
+- Sunday CAIC carry-forward: when no rating covers Sunday yet, the latest unexpired rating is shown as `(est)`.
+- Tactical notes in the `plan` briefing (partial/full Plan A wind loading, freezing level above Plan A) and a
+  one-line `local_beta` for each verified Front Range zone.
+
 ## 0.4.0 - 2026-12-04
 
 ### Added
