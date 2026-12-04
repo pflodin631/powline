@@ -42,6 +42,15 @@ def test_snotel_swe_deltas_survive_depth_only_latest_day() -> None:
     t = snotel_summary([*obs, DayObs(day=d, snwd=42.0)])
     # SWE deltas anchor on the newest WTEQ day (d-1), depth deltas on d
     assert t and t.swe == (0.5, 1.0, 1.5) and t.depth == (3.0, 4.0, 5.0) and t.as_of == d
+    assert t.density_pct is None  # SWE and depth windows are a day apart
+
+
+def test_snotel_dead_swe_sensor_gives_no_swe_deltas() -> None:
+    d = date(2026, 12, 2)
+    old = [DayObs(day=d - timedelta(days=k), wteq=10.0 - 0.5 * k, snwd=40.0 - k) for k in range(5, 9)]
+    depth = [DayObs(day=d - timedelta(days=k), snwd=42.0 - k) for k in range(5)]
+    t = snotel_summary([*old, *depth])
+    assert t and t.swe == (None, None, None) and t.depth == (1.0, 2.0, 3.0) and t.base_swe_in == 7.5
 
 
 def test_compass_and_wind_loading() -> None:

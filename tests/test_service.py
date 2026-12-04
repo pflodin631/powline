@@ -107,6 +107,7 @@ def test_markdown_lines_and_na(env: Path) -> None:
     md = briefing.markdown(_assessment(TEL8, STORM3), date(2026, 12, 5), "", Settings())
     assert '- Base depth: 8" (2.0" SWE)' in md
     assert '- 24h forecast snow (tour day): 3.0"' in md
+    assert "- Ridge wind (80 m): 19G34 mph W" in md
     assert "- Peak wind (tour day): 34 mph" in md
     assert "- Daytime high / freezing level: 28°F / 11,000 ft" in md
     empty = Storm(0, 0, None, "steady", None, 0.0, 0, 0.0, False, 0.0, None, None, None, None, None)
@@ -115,10 +116,8 @@ def test_markdown_lines_and_na(env: Path) -> None:
     assert "- Peak wind (tour day): n/a" in md and "- Daytime high / freezing level: n/a / n/a" in md
 
 
-def test_telegram_card_shows_base(env: Path) -> None:
-    card = briefing.telegram_text([_assessment(TEL8, STORM3)], date(2026, 12, 5))
-    assert "19G34 mph W" in card and "Ridge wind (80 m): 19G34 mph W" in briefing.markdown(
-        _assessment(TEL8, STORM3), date(2026, 12, 5), "", Settings()
-    )
-    assert 'Base: 8"' in briefing.telegram_text([_assessment(TEL8, STORM3)], date(2026, 12, 5))
+def test_telegram_card_shows_base() -> None:
+    a = _assessment(TEL8, STORM3)
+    card = briefing.telegram_text([a], date(2026, 12, 5))
+    assert "19G34 mph W" in card and 'Base: 8"' in card
     assert "Base:" not in briefing.telegram_text([_assessment(None, STORM3)], date(2026, 12, 5))

@@ -51,9 +51,10 @@ def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
     last = max(by_day)
 
     def delta(field: str, n: int) -> float | None:
-        # per-field newest day: a depth-only latest day must not null out the SWE deltas
+        # per-field newest day: a depth-only latest day must not null out the SWE deltas,
+        # but a sensor more than a day behind is dead, not lagging
         newest = max((d for d, o in by_day.items() if getattr(o, field) is not None), default=None)
-        if newest is None:
+        if newest is None or last - newest > timedelta(days=1):
             return None
         a = getattr(by_day[newest], field)
         prev = by_day.get(newest - timedelta(days=n))
@@ -62,7 +63,8 @@ def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
 
     swe = (delta("wteq", 1), delta("wteq", 2), delta("wteq", 3))
     depth = (delta("snwd", 1), delta("snwd", 2), delta("snwd", 3))
-    dens = round(100 * swe[2] / depth[2], 1) if swe[2] is not None and depth[2] and depth[2] > 0 else None
+    aligned = by_day[last].wteq is not None and by_day[last].snwd is not None  # else the 72h windows are offset
+    dens = round(100 * swe[2] / depth[2], 1) if aligned and swe[2] is not None and depth[2] and depth[2] > 0 else None
 
     def latest(field: str) -> float | None:
         newest = sorted(obs, key=lambda o: o.day, reverse=True)
