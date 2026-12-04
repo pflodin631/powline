@@ -1,11 +1,16 @@
-from datetime import timedelta
+from dataclasses import replace
+from datetime import date, timedelta
+from pathlib import Path
 
 import httpx
 import respx
 
-from powline import sources
+from powline import briefing, sources
+from powline.analysis import Storm, Tel
+from powline.config import Settings
 from powline.db import DB
-from powline.scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL
+from powline.models import CaicProps
+from powline.scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
 from powline.service import assess_all, run_sync
 from powline.zones import BY_SLUG
 
@@ -74,18 +79,42 @@ async def test_station_cache_invalidated_when_zone_moves_or_legacy_row() -> None
     assert db.station_known(z.slug, z.plan_a.lat, z.plan_a.lon)
 
 
-def test_briefing_formats_base_and_gusts() -> None:
-    from datetime import date
+def _assessment(tel: Tel | None, storm: Storm, lvl: int = 2) -> Assessment:
+    return assess(BY_SLUG["berthoud-pass"], CaicProps(danger_level=lvl), tel, storm)
 
-    from powline import briefing
-    from powline.analysis import Storm, Tel
-    from powline.models import CaicProps
-    from powline.scoring import assess
-    from powline.zones import BY_SLUG
 
-    storm = Storm(0, 0, 8000, "steady", 20.0, 19.0, 270, 30.0, False, 0.0, 3.0, 34, 28, 11000)
-    tel = Tel((0.4, 0.4, 0.4), (0.0, 0.0, 0.0), None, date(2026, 1, 3), 8.0, 2.0)
-    a = assess(BY_SLUG["berthoud-pass"], CaicProps(danger_level=2), tel, storm)
+TEL8 = Tel((0.4, 0.4, 0.4), (0.0, 0.0, 0.0), None, date(2026, 1, 3), 8.0, 2.0)
+# Storm positional: ..., slab, window_in, forecast_snow_in, day_peak_mph, day_wind_mph, max_temp_f, freezing_level_ft
+STORM3 = Storm(0, 0, 8000, "steady", 20.0, 19.0, 270, 30.0, False, 0.0, 3.0, 34, 19, 28, 11000)
+
+
+def test_wind_and_fcst_and_base_formats() -> None:
+    a = _assessment(TEL8, STORM3)
     assert briefing.wind_text(a) == "19G34 mph W"
     assert briefing.snow_text(a) == '8" base (+0.4" / +0.0")'
-    assert a.forecast_snow_in == 3.0 and a.max_temp_f == 28 and a.freezing_level_ft == 11000
+    assert briefing.fcst_text(a) == '+3" fcst'
+    calm = replace(STORM3, day_peak_mph=28)  # 9 mph over: no G
+    assert briefing.wind_text(_assessment(TEL8, calm)) == "19 mph W"
+    assert briefing.fcst_text(_assessment(TEL8, replace(STORM3, forecast_snow_in=0.4))) == ""
+    assert briefing.fcst_text(_assessment(TEL8, replace(STORM3, forecast_snow_in=None))) == ""
+
+
+def test_thin_base_flag_text() -> None:
+    assert 'Thin base (8"): early-season coverage penalty -10' in _assessment(TEL8, STORM3).flags
+
+
+def test_markdown_lines_and_na(env: Path) -> None:
+    md = briefing.markdown(_assessment(TEL8, STORM3), date(2026, 12, 5), "", Settings())
+    assert '- Base depth: 8" (2.0" SWE)' in md
+    assert '- 24h forecast snow (tour day): 3.0"' in md
+    assert "- Peak gusts (tour day): 34 mph" in md
+    assert "- Daytime high / freezing level: 28°F / 11,000 ft" in md
+    empty = Storm(0, 0, None, "steady", None, 0.0, 0, 0.0, False, 0.0, None, None, None, None, None)
+    md = briefing.markdown(_assessment(None, empty), date(2026, 12, 5), "", Settings())
+    assert "- Base depth: n/a" in md and "- 24h forecast snow (tour day): n/a" in md
+    assert "- Peak gusts (tour day): n/a" in md and "- Daytime high / freezing level: n/a / n/a" in md
+
+
+def test_telegram_card_shows_base() -> None:
+    assert 'Base: 8"' in briefing.telegram_text([_assessment(TEL8, STORM3)], date(2026, 12, 5))
+    assert "Base:" not in briefing.telegram_text([_assessment(None, STORM3)], date(2026, 12, 5))
