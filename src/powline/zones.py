@@ -85,8 +85,8 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:00",
         parking="Tiny lots fill by ~07:30; shuttle back up US-6 required.",
         local_beta=(
-            "Laps rely on hitching or a shuttle back up US-6; the pass closes in storms, so check CDOT road "
-            "status before driving up."
+            "US-6 closes frequently in storms—check CDOT road status before driving up, and do not drop off the "
+            "east side of the Sniktau ridge into Kearney Gulch."
         ),
         verified=True,
     ),
@@ -105,8 +105,8 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         parking="Plowed trailhead holds ~15 cars; road can be rough. Arrive by 07:30.",
         local_beta=(
-            "The skin follows the Henderson Mine road past slide paths above it; keep spacing through the "
-            "runouts on the way up."
+            "Approach follows Jones Pass Road (FR 144) beneath slide paths off Stanley and Red Mountains; watch "
+            "for snowmobiles on the lower road and space out through runouts."
         ),
         verified=True,
     ),
@@ -124,7 +124,10 @@ ZONES: tuple[Zone, ...] = (
         sheltered_b=True,
         turnaround="13:00",
         parking="Winter gate lot (Brainard Lake Rd, fee) fills by ~09:00 weekends.",
-        local_beta=("The winter gate adds roughly 2 mi of flat road each way: budget it into the turnaround."),
+        local_beta=(
+            "The winter gate adds ~2 mi each way on a busy multi-use trail; expect strong down-valley winds once "
+            "you exit treeline toward Pawnee."
+        ),
         verified=True,
     ),
     Zone(
@@ -142,8 +145,8 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         parking="RMNP winter pull-offs; park entrance fee applies. Lot fills by ~09:00.",
         local_beta=(
-            "RMNP rules apply (no dogs, entrance fee); the old ski-area runs are sheltered but the upper slopes "
-            "are open to Trail Ridge winds."
+            "RMNP rules apply (no dogs); stay north/east of the Trail Ridge / Ute Trail crest so you do not drop "
+            "into roadless Hayden Creek."
         ),
         verified=True,
     ),
@@ -164,8 +167,8 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         parking="Several plowed lots near the summit; usually space until ~09:30.",
         local_beta=(
-            "North of the I-70 corridor, it often gets different wind and snow than the I-70 zones: read the "
-            "CAIC forecast for this area on its own."
+            "West-side trailheads require a Colorado State Parks pass; watch overhead rock chutes and cliff bands"
+            " below Nokhu Crags."
         ),
         verified=True,
     ),
