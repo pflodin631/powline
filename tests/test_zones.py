@@ -45,8 +45,8 @@ def test_cli_filters_sync_and_rank(env: Path, fixed_clock: None) -> None:  # noq
     r = runner.invoke(app, ["sync"])
     assert f"Open-Meteo: {len(select_zones(*GOLDEN, 110.0))} zones" in r.output
     assert runner.invoke(app, ["sync", "--all"]).exit_code == 0
-    out = runner.invoke(app, ["rank", "--region", "sawatch"]).output
-    assert "Monarch" in out and "Berthoud" not in out
+    out = runner.invoke(app, ["rank", "--region", "sawatch"], env={"COLUMNS": "240"}).output
+    assert "Monarch" in out and "Berthoud" not in out and "(unverified)" in out
     assert runner.invoke(app, ["rank", "--region", "nope"]).exit_code != 0
 
 

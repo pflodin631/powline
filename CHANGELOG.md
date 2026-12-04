@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- `rank` tags zones whose pins are not CalTopo-verified yet with `(unverified)` after the name.
+
 ### Fixed
 - `rank` (and Telegram) now prints a red alert when every Plan A aspect is wind-loaded below slab-risk level;
   before, the loaded aspects were listed under "Safe aspect" with no warning outside the `plan` briefing.
