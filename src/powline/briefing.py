@@ -130,11 +130,11 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             f'- Snowfall: {w.trailing72_in:.1f}" past 72h, {w.forward48_in:.1f}" next 48h',
             "- 24h forecast snow (tour day): "
             + ("n/a" if a.forecast_snow_in is None else f'{a.forecast_snow_in:.1f}"'),
-            f"- Peak gusts (tour day): {'n/a' if a.wind_gust_mph is None else f'{a.wind_gust_mph:.0f} mph'}",
+            f"- Peak wind (tour day): {'n/a' if a.day_peak_mph is None else f'{a.day_peak_mph:.0f} mph'}",
             f"- Daytime high / freezing level: {'n/a' if a.max_temp_f is None else f'{a.max_temp_f:.0f}°F'} / "
             f"{'n/a' if a.freezing_level_ft is None else f'{a.freezing_level_ft:,.0f} ft'}",
             f"- Freezing level: {w.freezing_ft if w.freezing_ft is not None else 'n/a'} ft, {w.freezing_trend}",
-            f"- Ridge wind (80 m): {w.wind_mph:.0f} mph from {compass(w.wind_from_deg)} (max {w.max_wind_mph:.0f}); "
+            f"- Ridge wind (80 m): {wind_text(a)} (window max {w.max_wind_mph:.0f}); "
             f"mean temp {'n/a' if w.temp_f is None else f'{w.temp_f:.0f}°F'}",
             *[f"- ⚠ {f}" for f in a.flags if f not in a.alerts],
             "",
@@ -213,7 +213,7 @@ def _card(i: int, a: Assessment) -> list[str]:
     if s.window_in:
         snow.append(f'+{s.window_in:.0f}" fcst')
     base = [] if a.base_depth_in is None else [f'Base: {a.base_depth_in:.0f}"']
-    stats = [caic, f"{s.wind_mph:.0f} mph {compass(s.wind_from_deg)}", *base, *snow]
+    stats = [caic, wind_text(a), *base, *snow]
     lines = [
         f"<b>{i}. {_e(a.zone.name)} ({a.score:.0f})</b> · <code>{_e(a.line_label)}</code>",
         "   " + " · ".join(stats),

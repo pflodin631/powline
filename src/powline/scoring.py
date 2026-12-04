@@ -45,7 +45,7 @@ class Assessment:
         return self.storm.forecast_snow_in
 
     @property
-    def wind_gust_mph(self) -> float | None:
+    def day_peak_mph(self) -> float | None:
         return self.storm.day_peak_mph
 
     @property

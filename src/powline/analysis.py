@@ -51,8 +51,12 @@ def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
     last = max(by_day)
 
     def delta(field: str, n: int) -> float | None:
-        a = getattr(by_day[last], field)
-        prev = by_day.get(last - timedelta(days=n))
+        # per-field newest day: a depth-only latest day must not null out the SWE deltas
+        newest = max((d for d, o in by_day.items() if getattr(o, field) is not None), default=None)
+        if newest is None:
+            return None
+        a = getattr(by_day[newest], field)
+        prev = by_day.get(newest - timedelta(days=n))
         b = getattr(prev, field) if prev else None
         return None if a is None or b is None else round(a - b, 1)
 
