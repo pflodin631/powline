@@ -8,7 +8,6 @@ from rich.console import Console
 from rich.table import Table
 
 from . import briefing
-from .analysis import compass
 from .config import Settings
 from .db import DB
 from .scoring import Assessment
@@ -99,18 +98,17 @@ def rank(day: str = typer.Argument("saturday"), region: str | None = REGION, all
     """Rank all zones for a weekday."""
     tour = _day(day)
     t = Table(title=f"Colorado zones: {tour:%A %Y-%m-%d}")
-    for col in ("Zone", "Score", "CAIC", "72h SWE / depth", "Ridge wind", "Safe aspect / band (ft)", "Plan"):
+    for col in ("Zone", "Score", "CAIC", "Base (72h SWE / depth)", "Ridge wind", "Safe aspect / band (ft)", "Plan"):
         t.add_column(col)
     rows = _rows(tour, _zones(region, all_))
     for a in rows:
-        swe, depth = (a.tel.swe[2], a.tel.depth[2]) if a.tel else (None, None)
         t.add_row(
             a.zone.name,
             f"{a.score:.0f}",
             a.danger_label,
-            f"{briefing.fmt(swe)} / {briefing.fmt(depth)}",
-            f"{a.storm.wind_mph:.0f} mph {compass(a.storm.wind_from_deg)}"
-            + (" [red]SLAB[/red]" if a.storm.slab_risk else ""),
+            briefing.snow_text(a)
+            + (f' [cyan]+{a.forecast_snow_in:.0f}" fcst[/cyan]' if a.forecast_snow_in >= 0.5 else ""),
+            briefing.wind_text(a) + (" [red]SLAB[/red]" if a.storm.slab_risk else ""),
             "-"
             if a.plan == "NONE"
             else f"{'/'.join(a.safe_aspects)} {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
