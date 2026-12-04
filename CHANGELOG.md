@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.0 - 2026-12-04
+
+### Added
+- `powline watch --all`: `watch` now alerts only on zones within `MAX_RADIUS_MI` of home (every zone when no home is
+  set); pass `--all` to watch the whole catalog.
+- One-line `local_beta` for the 11 Vail & Summit, Sawatch, Aspen, Gunnison and San Juan zones.
+
+### Changed
+- All 22 zones are `verified=True`: Plan A/Plan B pins audited on CalTopo, with fresh USGS EPQS elevations. `rank`
+  and `plan` no longer show unverified warnings.
+- Spot aspects are measured from USGS EPQS terrain at each pin (gates keep their descent aspects), and moved spots
+  are renamed to match. Monarch Pass Plan A moves to a 37° NE line (the old pin measured 14°).
+- Each zone's `aspects` is exactly the union of its Plan A and Plan B aspects, so wind loading only counts against
+  slopes the zone actually uses. Rankings shift accordingly.
+- Molas Pass is steep-only: no Plan B, so it is NO TOUR whenever Plan A is suppressed.
+- Treeline raised to 3400 m at Berthoud Pass, 3500 m at Hoosier Pass and 3550 m at Mayflower Gulch so Plan B sits
+  below it; `summit_m` raised where the measured Plan A sat above it (Butler, Vail Pass, Kebler, Winter Park gate).
+
 ## 0.6.3 - 2026-12-04
 
 ### Fixed
