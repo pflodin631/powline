@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.3 - 2026-12-04
+
+### Fixed
+- `powline plan` labels Plan B in the terminal summary as recommended or not recommended, matching the `.md`.
+  On a no-tour day it no longer shows as a plain pin.
+- The forward snowfall figure says how many hours it really covers, e.g. `0.3" next 26h (to tour-day 16:00)`.
+  It was labeled "next 48h" even when the window stopped at the tour day.
+- When every Plan A aspect is wind-loaded, safe aspects read `none unloaded (N)` in the summary, `.md`, check-in
+  SMS and `rank` table, instead of listing the loaded aspects as if they were safe.
+
 ## 0.7.2 - 2026-12-04
 
 ### Added
