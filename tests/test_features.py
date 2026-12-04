@@ -19,7 +19,7 @@ from powline.db import DB
 from powline.models import CaicFeature, DayObs, Forecast, Hourly
 from powline.scoring import INBOUNDS, assess
 from powline.service import GREEN_LIGHT, POWDER, run_sync, trip_regions, trip_start, watch_triggers
-from powline.zones import BY_SLUG, ZONES
+from powline.zones import BY_SLUG, ZONES, select_zones
 
 from .conftest import NOW, TOUR
 from .test_cli import TG, fixed_clock, mock_all  # noqa: F401
@@ -33,7 +33,10 @@ runner = CliRunner()
 def test_gate_falls_back_to_inbounds_with_flat_penalty() -> None:
     z = BY_SLUG["loveland-gate"]
     open_, closed, high = (assess(z, props(n), TEL, STORM) for n in (2, 3, 4))
-    assert open_.plan == "A" and open_.band_m == (min(z.treeline_m, 3751), max(z.treeline_m, 3751))
+    assert open_.plan == "A" and open_.band_m == (
+        min(z.treeline_m, z.plan_a.elev_m),
+        max(z.treeline_m, z.plan_a.elev_m),
+    )
     assert closed.plan == high.plan == "INBOUNDS" and closed.line_label == INBOUNDS and not closed.safe_aspects
     assert open_.score - closed.score == 4 and closed.score == high.score
     s = Settings()
@@ -129,6 +132,27 @@ def test_watch_cli_is_silent_then_sends_once(env: Path) -> None:
     gates = {z.slug for z in ZONES if z.gate}
     assert not gates & {str(s) for (s,) in DB(str(env / "data" / "p.duckdb")).con.execute(
         "SELECT zone_slug FROM watch_alerts").fetchall()}  # fmt: skip
+
+
+@respx.mock
+def test_watch_respects_max_radius_unless_all(env: Path) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync", "--all"]).exit_code == 0
+    respx.post(TG).respond(json={"ok": True})
+    tg_env = {"TELEGRAM_BOT_TOKEN": "t0k", "TELEGRAM_CHAT_ID": "1"}
+    near = {z.slug for z in select_zones(39.74, -104.99, Settings().max_radius_mi)}
+
+    def alerted() -> set[str]:
+        db = DB(str(env / "data" / "p.duckdb"))
+        try:
+            return {str(s) for (s,) in db.con.execute("SELECT zone_slug FROM watch_alerts").fetchall()}
+        finally:
+            db.con.close()
+
+    assert runner.invoke(app, ["watch", "--no-sync", "--threshold-in", "0"], env=tg_env).exit_code == 0
+    assert alerted() and alerted() <= near
+    assert runner.invoke(app, ["watch", "--no-sync", "--threshold-in", "0", "--all"], env=tg_env).exit_code == 0
+    assert alerted() - near
 
 
 # --- field log ----------------------------------------------------------------

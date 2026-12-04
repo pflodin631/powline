@@ -42,7 +42,7 @@ async def test_expired_caic_is_missing_and_stale_data_is_flagged() -> None:
     for a in rows:
         assert EXPIRED in a.flags and STALE_FORECAST in a.flags
         assert a.caic is None and a.danger_label == "No CAIC rating"
-        assert a.plan == ("INBOUNDS" if a.zone.gate else "B")
+        assert a.plan == ("INBOUNDS" if a.zone.gate else "NONE" if a.zone.plan_b is None else "B")  # NONE = NO TOUR
         assert a.flags[0] == EXPIRED  # warnings come first
     # fixtures only hold SNOTEL data for Berthoud Summit and Jones Pass
     assert all(STALE_SNOTEL in a.flags for a in rows if a.tel)

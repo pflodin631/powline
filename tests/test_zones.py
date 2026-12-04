@@ -23,13 +23,11 @@ PARTIAL = {z.slug for z in select_zones(*HOME, 110.0)}
 GATES = {"loveland-gate", "a-basin-gate", "winter-park-gate", "vail-gate"}
 
 
-def test_catalog_is_unique_and_only_front_range_and_gates_are_verified() -> None:
-    assert len(ZONES) == 22 and len(BY_SLUG) == 22
+def test_catalog_is_unique_and_every_zone_is_verified() -> None:
+    assert len(ZONES) == 22 and len(BY_SLUG) == 22 and all(z.verified for z in ZONES)
     assert {z.slug for z in ZONES if z.gate} == GATES
-    assert all(z.verified and z.plan_b is None and z.resort_pass for z in ZONES if z.gate)
-    tours = [z for z in ZONES if not z.gate]
-    assert {z.slug for z in tours if z.verified} == {z.slug for z in tours if z.region == "front-range"}
-    assert len({z.slug for z in tours if z.verified}) == 7 and all(z.plan_b for z in tours)
+    assert all(z.plan_b is None and z.resort_pass for z in ZONES if z.gate)
+    assert {z.slug for z in ZONES if not z.gate and z.plan_b is None} == {"molas-pass"}  # steep-only pass
     assert set(REGIONS) == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
     assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora east bowls"
     assert not {"trailhead", "decision"} & set(Zone.__dataclass_fields__)
@@ -65,18 +63,17 @@ def test_cli_filters_sync_and_rank(env: Path, fixed_clock: None) -> None:  # noq
     assert f"Open-Meteo: {len(select_zones(*HOME, 110.0))} zones" in r.output
     assert runner.invoke(app, ["sync", "--all"]).exit_code == 0
     out = runner.invoke(app, ["rank", "--region", "sawatch"], env={"COLUMNS": "240"}).output
-    assert "Monarch" in out and "Berthoud" not in out and "(unverified)" in out
+    assert "Monarch" in out and "Berthoud" not in out and "(unverified)" not in out
     assert runner.invoke(app, ["rank", "--region", "nope"]).exit_code != 0
 
 
 @respx.mock
-def test_plan_flags_unverified_zone(env: Path, fixed_clock: None) -> None:  # noqa: F811
+def test_plan_has_no_unverified_warning(env: Path, fixed_clock: None) -> None:  # noqa: F811
     mock_all()
     runner.invoke(app, ["sync", "--all"])
     args = ["--date", "2026-12-05", "--partner", "Alex"]
-    assert "Unverified zone" in runner.invoke(app, ["plan", "monarch-pass", *args]).output
-    assert "Unverified zone" not in runner.invoke(app, ["plan", "berthoud-pass", *args]).output
-    assert "Unverified zone" in (env / "out" / "2026-12-05-monarch-pass.md").read_text()
+    assert "Unverified zone" not in runner.invoke(app, ["plan", "monarch-pass", *args]).output
+    assert "Unverified zone" not in (env / "out" / "2026-12-05-monarch-pass.md").read_text()
 
 
 @pytest.mark.parametrize("z", ZONES, ids=lambda z: z.slug)

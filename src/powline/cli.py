@@ -25,7 +25,7 @@ from .service import (
     weekend_dates,
 )
 from .sources import FORECAST_DAYS, now_local
-from .zones import BY_SLUG, REGIONS, ZONES, Zone, nearest_region, select_zones
+from .zones import BY_SLUG, REGIONS, Zone, nearest_region, select_zones
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry ski and snowboard briefings.")
 console = Console()
@@ -219,17 +219,23 @@ def outlook(region: str | None = REGION, all_: bool = ALL) -> None:
 def watch(
     threshold_in: float = typer.Option(6.0, "--threshold-in", help="Tour-day forecast snow that fires a powder alarm"),
     no_sync: bool = typer.Option(False, "--no-sync", help="Use the cache only"),
+    all_: bool = ALL,
     gates: bool = GATES,
 ) -> None:
-    """Telegram alarm for the weekend: powder dump or post-storm green light. Silent when nothing new fires."""
-    zs, db, now = tuple(z for z in ZONES if z.verified and (gates or not z.gate)), _db(), now_local()
+    """Telegram alarm for the weekend: powder dump or post-storm green light. Silent when nothing new fires.
+    Watches zones within MAX_RADIUS_MI of home unless --all."""
+    s = Settings()
+    zs = tuple(
+        z for z in select_zones(s.home_lat, s.home_lon, s.max_radius_mi, everything=all_, gates=gates) if z.verified
+    )
+    db, now = _db(), now_local()
     if not no_sync:
         try:
             _sync(db, zs, quiet=True)
         except (httpx.HTTPError, ValueError) as e:
             err.print(f"[yellow]Sync failed ({e}); using cached data if any.[/yellow]")
     try:
-        hits = watch_triggers(db, weekend_dates(now.date()), now, zs, threshold_in, Settings().sport)
+        hits = watch_triggers(db, weekend_dates(now.date()), now, zs, threshold_in, s.sport)
     except NoData as e:
         err.print(str(e))
         raise typer.Exit(1) from None

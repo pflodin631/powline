@@ -1,7 +1,7 @@
-"""Seed catalog of 18 Colorado backcountry zones plus 4 resort boundary gates (Front Range to the San Juans).
+"""Catalog of 18 Colorado backcountry zones plus 4 resort boundary gates (Front Range to the San Juans).
 
-Coordinates and slope bands are approximate seeds for planning, not survey data (elev_m comes from USGS EPQS).
-Only zones with verified=True have been checked on CalTopo; verify every line before committing to it.
+Every pin is audited on CalTopo (verified=True) and elev_m comes from USGS EPQS; slope bands remain approximate.
+Plan B sits below the zone's treeline and Plan A; Molas Pass is steep-only (no Plan B, NO TOUR when Plan A closes).
 """
 
 import math
@@ -60,12 +60,13 @@ ZONES: tuple[Zone, ...] = (
         region="front-range",
         summit_m=3700,
         aspects=("E", "NE", "N"),
-        plan_a=Spot("Russell Peak / Mt Flora east bowls", 39.8035, -105.7925, 3614, (30, 38), ("E", "NE")),
-        plan_b=Spot("Lower Current Creek glades", 39.8115, -105.7735, 3221, (22, 29), ("E", "NE", "N")),
+        plan_a=Spot("Russell Peak / Mt Flora east bowls", 39.80355, -105.79124, 3609, (30, 38), ("E", "NE")),
+        plan_b=Spot("Lower Current Creek glades", 39.81172, -105.77889, 3354, (22, 29), ("E", "NE", "N")),
         approach_mi=1.5,
         flat_exit_mi=0.0,
         fall_line=9,
         sheltered_b=True,
+        treeline_m=3400,
         turnaround="12:30",
         parking=(
             "Summit lot (~11,307 ft) fills by ~07:30 on powder Saturdays; "
@@ -84,7 +85,7 @@ ZONES: tuple[Zone, ...] = (
         summit_m=3905,
         aspects=("N", "NE", "E"),
         plan_a=Spot("Mount Sniktau / Cupid north bowls", 39.6714, -105.86427, 3905, (30, 40), ("N", "NE")),
-        plan_b=Spot("Herman Gulch lower trees", 39.70394, -105.84715, 3164, (20, 28), ("N", "NE")),
+        plan_b=Spot("Herman Gulch lower trees", 39.68496, -105.8792, 3297, (20, 28), ("N", "NE")),
         approach_mi=1.2,
         flat_exit_mi=0.3,
         fall_line=8,
@@ -104,7 +105,7 @@ ZONES: tuple[Zone, ...] = (
         summit_m=3750,
         aspects=("N", "NE", "E"),
         plan_a=Spot("Jones Pass upper east bowl", 39.77364, -105.88439, 3652, (30, 38), ("NE", "E")),
-        plan_b=Spot("West Fork Clear Creek lower trees", 39.76848, -105.81218, 3002, (18, 27), ("N", "NE")),
+        plan_b=Spot("West Fork Clear Creek lower trees", 39.76971, -105.82705, 3156, (18, 27), ("N", "NE")),
         approach_mi=2.8,
         flat_exit_mi=0.6,
         fall_line=6,
@@ -123,8 +124,8 @@ ZONES: tuple[Zone, ...] = (
         region="front-range",
         summit_m=3800,
         aspects=("N", "NE"),
-        plan_a=Spot("Mitchell Lake to Pawnee east bowls", 40.0804, -105.60787, 3466, (30, 36), ("N", "NE")),
-        plan_b=Spot("Little Raven / Brainard Lake glades", 40.07267, -105.56441, 3226, (15, 27), ("E", "SE")),
+        plan_a=Spot("Mitchell Lake to Pawnee east bowls", 40.07923, -105.59809, 3459, (30, 36), ("N", "NE")),
+        plan_b=Spot("Little Raven / Brainard Lake glades", 40.06919, -105.5481, 3261, (15, 27), ("E", "SE")),
         approach_mi=3.0,
         flat_exit_mi=1.5,
         fall_line=6,
@@ -143,8 +144,8 @@ ZONES: tuple[Zone, ...] = (
         region="front-range",
         summit_m=3425,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Trail Ridge upper slopes", 40.38256, -105.69222, 3425, (30, 36), ("N", "NE", "E")),
-        plan_b=Spot("Hidden Valley sheltered trees", 40.39373, -105.6612, 2947, (15, 26), ("N", "NE", "E")),
+        plan_a=Spot("Trail Ridge upper slopes", 40.39569, -105.69229, 3394, (30, 36), ("N", "NE", "E")),
+        plan_b=Spot("Hidden Valley sheltered trees", 40.39455, -105.65231, 2862, (15, 26), ("N", "NE", "E")),
         approach_mi=1.8,
         flat_exit_mi=0.2,
         fall_line=7,
@@ -163,9 +164,9 @@ ZONES: tuple[Zone, ...] = (
         region="front-range",
         summit_m=3600,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Nokhu Crags / Montgomery east bowls", 40.48829, -105.89406, 3600, (30, 40), ("N", "NE")),
+        plan_a=Spot("Nokhu Crags / Montgomery east bowls", 40.51469, -105.90305, 3513, (30, 40), ("N", "NE")),
         plan_b=Spot(
-            "Montgomery Pass / Lake Agnes lower glades", 40.54179, -105.88487, 3093, (18, 28), ("N", "NE", "E")
+            "Montgomery Pass / Lake Agnes lower glades", 40.54564, -105.86671, 3175, (18, 28), ("N", "NE", "E")
         ),
         approach_mi=2.2,
         flat_exit_mi=0.4,
@@ -183,10 +184,10 @@ ZONES: tuple[Zone, ...] = (
         slug="butler-gulch",
         name="Butler Gulch (non-motorized)",
         region="front-range",
-        summit_m=3700,
+        summit_m=3746,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Butler Gulch upper east bowl", 39.78342, -105.83994, 3678, (30, 38), ("E", "SE")),
-        plan_b=Spot("Lower Butler Gulch trees", 39.7758, -105.86012, 3324, (18, 27), ("N", "NE")),
+        plan_a=Spot("Butler Gulch upper east bowl", 39.758, -105.87455, 3746, (30, 38), ("E", "SE")),
+        plan_b=Spot("Lower Butler Gulch trees", 39.76662, -105.8549, 3256, (18, 27), ("N", "NE")),
         approach_mi=2.5,
         flat_exit_mi=0.5,
         fall_line=6,
@@ -206,16 +207,21 @@ ZONES: tuple[Zone, ...] = (
         slug="vail-pass",
         name="Vail Pass",
         region="vail-summit",
-        summit_m=3600,
+        summit_m=3626,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Shrine Mtn / Wilder Gulch", 39.5505, -106.219, 3266, (30, 38), ("N", "NE")),
-        plan_b=Spot("Wilder Gulch lower trees", 39.543, -106.216, 3254, (18, 27), ("N", "NE")),
+        plan_a=Spot("Shrine Mtn / Wilder Gulch", 39.55589, -106.20214, 3626, (30, 38), ("N", "NE")),
+        plan_b=Spot("Wilder Gulch lower trees", 39.52588, -106.22471, 3269, (18, 27), ("N", "NE")),
         approach_mi=2.0,
         flat_exit_mi=0.5,
         fall_line=6,
         sheltered_b=True,
         turnaround="12:30",
         parking="Vail Pass winter rec area lot (fee); fills by ~08:30 on weekends; mixed motorized/non-motorized use.",
+        local_beta=(
+            "North of I-70 (Shrine Bowl) is non-motorized while south of the highway sees heavy snowmobile "
+            "traffic; a Vail Pass Winter Recreation Area fee is required."
+        ),
+        verified=True,
     ),
     Zone(
         slug="mayflower-gulch",
@@ -223,15 +229,20 @@ ZONES: tuple[Zone, ...] = (
         region="vail-summit",
         summit_m=3900,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Fletcher / Pacific Peak bowls", 39.45, -106.195, 3883, (30, 38), ("N", "NE")),
-        plan_b=Spot("Lower Gold Hill trees", 39.45552, -106.16231, 3477, (18, 27), ("N", "NE")),
+        plan_a=Spot("Fletcher / Pacific Peak bowls", 39.40541, -106.13559, 3823, (30, 38), ("N", "NE")),
+        plan_b=Spot("Lower Gold Hill trees", 39.41976, -106.15865, 3536, (18, 27), ("N", "NE")),
         approach_mi=2.8,
         flat_exit_mi=1.0,
         fall_line=6,
         sheltered_b=True,
         turnaround="12:30",
-        treeline_m=3480,
+        treeline_m=3550,
         parking="Small plowed lot on CO-91; fills by ~08:00 weekends. Road to the mine is often drifted.",
+        local_beta=(
+            "Approach follows a popular, often wind-drifted mining road beneath large slide paths off Fletcher "
+            "and Atlantic Peaks; space out through runouts."
+        ),
+        verified=True,
     ),
     Zone(
         slug="hoosier-pass",
@@ -239,14 +250,20 @@ ZONES: tuple[Zone, ...] = (
         region="vail-summit",
         summit_m=3800,
         aspects=("E", "NE", "N"),
-        plan_a=Spot("North Star Mountain east slopes", 39.3655, -106.076, 3599, (30, 36), ("E", "NE")),
-        plan_b=Spot("Lower Blue River / Bemrose trees", 39.382, -106.058, 3302, (18, 27), ("E", "NE")),
+        plan_a=Spot("North Star Mountain east slopes", 39.37223, -106.07659, 3623, (30, 36), ("E", "NE")),
+        plan_b=Spot("Lower Blue River / Bemrose trees", 39.37195, -106.04897, 3432, (18, 27), ("E", "NE")),
         approach_mi=1.5,
         flat_exit_mi=0.4,
         fall_line=7,
         sheltered_b=True,
+        treeline_m=3500,
         turnaround="12:30",
         parking="Summit pull-offs on CO-9; limited plowed space, arrive early.",
+        local_beta=(
+            "Plowed summit pull-offs on CO-9 are small and fill early; upper North Star slopes are heavily wind-"
+            "affected above treeline—watch for cross-loaded gullies."
+        ),
+        verified=True,
     ),
     Zone(
         slug="independence-pass-east",
@@ -254,8 +271,8 @@ ZONES: tuple[Zone, ...] = (
         region="sawatch",
         summit_m=3900,
         aspects=("E", "NE", "N"),
-        plan_a=Spot("Independence Pass east bowls", 39.1, -106.599, 3459, (30, 38), ("E", "NE")),
-        plan_b=Spot("Lake Creek lower trees", 39.1078, -106.6033, 3382, (18, 27), ("E", "NE")),
+        plan_a=Spot("Independence Pass east bowls", 39.09008, -106.56233, 3689, (30, 38), ("E", "NE")),
+        plan_b=Spot("Lake Creek lower trees", 39.05813, -106.4992, 3207, (18, 27), ("E", "NE")),
         approach_mi=2.0,
         flat_exit_mi=0.8,
         fall_line=6,
@@ -263,6 +280,11 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         treeline_m=3400,
         parking="CO-82 closes for the winter at Twin Lakes; access is by ski/sled from the gate. Confirm status.",
+        local_beta=(
+            "CO-82 is closed and unplowed past the Twin Lakes winter gate—expect a long road approach beneath "
+            "massive slide paths running to the highway."
+        ),
+        verified=True,
     ),
     Zone(
         slug="monarch-pass",
@@ -279,6 +301,11 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         treeline_m=3400,
         parking="Summit lots plowed; shared with Monarch Mountain ski traffic. Arrive by 08:00.",
+        local_beta=(
+            "Summit parking is shared with Monarch Mountain ski traffic; if accessing via resort boundary gates, "
+            "verify gate status and avoid dropping into wrong-drainage exits."
+        ),
+        verified=True,
     ),
     Zone(
         slug="mcclure-pass",
@@ -286,23 +313,28 @@ ZONES: tuple[Zone, ...] = (
         region="aspen",
         summit_m=3200,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Chair Mtn north slopes", 39.145, -107.275, 2998, (30, 36), ("N", "NE")),
-        plan_b=Spot("McClure Pass lower aspens", 39.136, -107.284, 2817, (18, 27), ("N", "NE")),
+        plan_a=Spot("Chair Mtn north slopes", 39.14454, -107.27612, 3022, (30, 36), ("N", "NE")),
+        plan_b=Spot("McClure Pass lower aspens", 39.14156, -107.29298, 2897, (18, 27), ("N", "NE")),
         approach_mi=2.0,
         flat_exit_mi=0.5,
         fall_line=6,
         sheltered_b=True,
         turnaround="12:30",
         parking="Roadside pull-offs on CO-133; limited plowed space.",
+        local_beta=(
+            "Limited plowed parking on CO-133; steep north-facing terrain below Chair Mountain holds persistent "
+            "slabs and cliff bands—probe carefully before committing."
+        ),
+        verified=True,
     ),
     Zone(
         slug="kebler-pass",
         name="Kebler Pass / Irwin",
         region="gunnison",
-        summit_m=3650,
+        summit_m=3770,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Ruby Peak east bowls", 38.878, -107.1, 3165, (30, 38), ("N", "NE")),
-        plan_b=Spot("Irwin lower trees", 38.88, -107.102, 3160, (18, 27), ("N", "NE")),
+        plan_a=Spot("Ruby Peak east bowls", 38.89815, -107.12667, 3770, (30, 38), ("N", "NE")),
+        plan_b=Spot("Irwin lower trees", 38.88224, -107.09845, 3212, (18, 27), ("N", "NE")),
         approach_mi=2.5,
         flat_exit_mi=0.8,
         fall_line=6,
@@ -310,6 +342,11 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         treeline_m=3400,
         parking="Kebler Pass Rd is not plowed past the winter gate; approach is by ski/sled. Confirm access.",
+        local_beta=(
+            "Kebler Pass Rd is unplowed past the winter gate and sees heavy snowmobile and Irwin snowcat "
+            "traffic—stay alert on the road approach."
+        ),
+        verified=True,
     ),
     Zone(
         slug="washington-gulch",
@@ -317,8 +354,8 @@ ZONES: tuple[Zone, ...] = (
         region="gunnison",
         summit_m=3700,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Gothic / Baldy east bowls", 38.935, -107.018, 2980, (30, 38), ("N", "NE")),
-        plan_b=Spot("Washington Gulch lower trees", 38.915, -107.005, 2948, (18, 27), ("N", "NE")),
+        plan_a=Spot("Gothic / Baldy east bowls", 38.93427, -107.03698, 3187, (30, 38), ("N", "NE")),
+        plan_b=Spot("Washington Gulch lower trees", 38.91833, -106.98965, 3007, (18, 27), ("N", "NE")),
         approach_mi=3.5,
         flat_exit_mi=1.5,
         fall_line=5,
@@ -326,6 +363,11 @@ ZONES: tuple[Zone, ...] = (
         turnaround="13:00",
         treeline_m=3400,
         parking="Limited plowed parking at the gate; do not block the road. Arrive by 07:30.",
+        local_beta=(
+            "Tight plowed parking at the winter gate (never block the turnaround); expect a long, flat road exit "
+            "and overhead slide paths off Gothic and Baldy."
+        ),
+        verified=True,
     ),
     Zone(
         slug="red-mountain-pass",
@@ -333,8 +375,8 @@ ZONES: tuple[Zone, ...] = (
         region="san-juans",
         summit_m=3800,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Red Mtn #3 east bowls", 37.891, -107.705, 3531, (30, 40), ("N", "NE")),
-        plan_b=Spot("Ironton Park lower trees", 37.904, -107.697, 3466, (18, 27), ("N", "NE")),
+        plan_a=Spot("Red Mtn #3 east bowls", 37.89942, -107.69846, 3553, (30, 40), ("N", "NE")),
+        plan_b=Spot("Ironton Park lower trees", 37.89975, -107.70704, 3417, (18, 27), ("N", "NE")),
         approach_mi=1.8,
         flat_exit_mi=0.4,
         fall_line=7,
@@ -342,6 +384,11 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:00",
         treeline_m=3500,
         parking="Plowed pull-offs along US-550; heavy avalanche-control closures, check CDOT before driving.",
+        local_beta=(
+            "US-550 crosses major highway-reaching slide paths with frequent CDOT mitigation closures—check road "
+            "status and avoid lingering in valley runouts."
+        ),
+        verified=True,
     ),
     Zone(
         slug="molas-pass",
@@ -349,15 +396,19 @@ ZONES: tuple[Zone, ...] = (
         region="san-juans",
         summit_m=3700,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Snowdon Peak east slopes", 37.725, -107.71, 3290, (30, 38), ("N", "NE")),
-        plan_b=Spot("Andrews Lake trees", 37.7366, -107.6918, 3241, (18, 27), ("N", "NE")),
+        plan_a=Spot("Snowdon Peak east slopes", 37.71593, -107.6897, 3682, (30, 38), ("N", "NE")),
         approach_mi=1.8,
         flat_exit_mi=0.5,
         fall_line=6,
-        sheltered_b=True,
+        sheltered_b=False,
         turnaround="12:30",
         treeline_m=3500,
         parking="Summit pull-offs on US-550; limited plowed space.",
+        local_beta=(
+            "High-alpine San Juan terrain off US-550 with wind-loaded bowls and cliff bands; check CDOT highway "
+            "conditions and treat as a steep-only objective."
+        ),
+        verified=True,
     ),
     Zone(
         slug="wolf-creek-pass",
@@ -365,8 +416,8 @@ ZONES: tuple[Zone, ...] = (
         region="san-juans",
         summit_m=3700,
         aspects=("N", "NE", "E"),
-        plan_a=Spot("Treasure Mtn bowls", 37.47, -106.82, 3277, (30, 38), ("N", "NE")),
-        plan_b=Spot("Wolf Creek lower trees", 37.4806, -106.7804, 3216, (18, 27), ("N", "NE")),
+        plan_a=Spot("Treasure Mtn bowls", 37.46617, -106.82149, 3381, (30, 38), ("N", "NE")),
+        plan_b=Spot("Wolf Creek lower trees", 37.49728, -106.76466, 2908, (18, 27), ("N", "NE")),
         approach_mi=1.6,
         flat_exit_mi=0.4,
         fall_line=6,
@@ -374,6 +425,11 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         treeline_m=3500,
         parking="Lobo Overlook lot plowed; shared with Wolf Creek ski area traffic.",
+        local_beta=(
+            "Lobo Overlook shares access with Wolf Creek Ski Area and snowmobile traffic; deep snowpack hides "
+            "tree wells and cliff drops off Treasure Mountain."
+        ),
+        verified=True,
     ),
     Zone(
         slug="loveland-gate",
@@ -381,7 +437,7 @@ ZONES: tuple[Zone, ...] = (
         region="front-range",
         summit_m=3751,
         aspects=("E", "NE"),
-        plan_a=Spot("East Ridge Gate", 39.65879, -105.88286, 3751, (30, 36), ("E", "NE")),
+        plan_a=Spot("East Ridge Gate", 39.66406, -105.87614, 3673, (30, 36), ("E", "NE")),
         approach_mi=0.3,
         flat_exit_mi=0.1,
         fall_line=8,
@@ -421,9 +477,9 @@ ZONES: tuple[Zone, ...] = (
         slug="winter-park-gate",
         name="Winter Park (First Creek Gate)",
         region="front-range",
-        summit_m=3175,
+        summit_m=3357,
         aspects=("E", "NE"),
-        plan_a=Spot("First Creek Gate", 39.84618, -105.75954, 3175, (30, 35), ("E", "NE")),
+        plan_a=Spot("First Creek Gate", 39.8477, -105.76836, 3357, (30, 35), ("E", "NE")),
         approach_mi=0.2,
         flat_exit_mi=0.1,
         fall_line=8,
