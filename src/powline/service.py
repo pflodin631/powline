@@ -21,6 +21,7 @@ class NoData(Exception):
 
 
 STALE_AFTER = timedelta(hours=12)
+KEEP = timedelta(days=7)  # well past watch's ~20h CAIC lookback
 
 
 async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequence[Zone] = ZONES) -> list[str]:
@@ -48,6 +49,7 @@ async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequ
     for z, (_, raw) in zip(zones, results, strict=True):
         db.save_forecast(z.slug, raw, now)
     log.append(f"Open-Meteo: {len(results)} zones")
+    db.prune(now - KEEP)  # sync clock, not DuckDB NOW(): stored times are naive Denver local
     return log
 
 
