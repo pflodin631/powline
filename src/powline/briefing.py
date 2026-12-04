@@ -14,28 +14,6 @@ from .zones import M_TO_FT, Spot
 
 OVERDUE_BUFFER = timedelta(hours=2)  # alarm = turnaround + buffer to get down and drive out
 
-RENTALS = [
-    "Splitboard Package: $60.57",
-    "Avalanche Package (beacon/shovel/probe): $30.28",
-    "Poles",
-]
-PUCKS = [
-    'Puck width set to 20.5"-21.5"',
-    "Stance +18° front / -6° back",
-]
-PACK = [
-    "SOL Escape Bivy",
-    '2x 25" Aluminum Voile Straps',
-    "BCA Slope Meter",
-    "1L Nalgene + Forty Below Bottle Boot",
-    "Garmin inReach Messenger Plus in TUSITA cradle",
-    "Epix Pro Gen 2",
-    "Nitecore NU25 MCT + NB10000 Gen4",
-    "#3 Phillips driver",
-    "3M Leukotape P",
-    "Oyuki Goshiki 3L + Sencho mitts + Squad MAG",
-]
-
 
 def ft(m: float) -> int:
     return round(m * M_TO_FT)
@@ -88,8 +66,8 @@ def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     return (
         f"Powline check-in: {f'{partner} and I are' if partner else 'I am'} touring {z.name} on {tour:%a %b %d}.\n"
         f"Route: {route}\n"
-        f"Vehicle: {s.vehicle_info or 'n/a'}\n"
-        f"HARD OVERDUE ALARM: {overdue_at(a, tour):%a %Y-%m-%d %H:%M} MT. "
+        + (f"Vehicle: {s.vehicle_info}\n" if s.vehicle_info else "")
+        + f"HARD OVERDUE ALARM: {overdue_at(a, tour):%a %Y-%m-%d %H:%M} MT. "
         f"If you haven't heard from me by then, call {contact or 'local sheriff / 911'}."
     )
 
@@ -164,15 +142,6 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             *([f"- Local beta: {z.local_beta}"] if z.local_beta else []),
             *([] if z.verified else [UNVERIFIED]),
             *(["", "## Tactical notes", *[f"- {n}" for n in a.tactical_notes]] if a.tactical_notes else []),
-            "",
-            "## Mines ORC rental checklist",
-            *[f"- [ ] {x}" for x in RENTALS],
-            "",
-            "## Splitboard puck check",
-            *[f"- [ ] {x}" for x in PUCKS],
-            "",
-            "## Dakine Poacher 32L packing list",
-            *[f"- [ ] {x}" for x in PACK],
             "",
             "## Safety check-in SMS",
             "```",
