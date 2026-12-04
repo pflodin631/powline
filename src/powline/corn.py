@@ -47,8 +47,10 @@ def corn_window(fc: Forecast, tour: date, zone: Zone) -> str | None:
     groups: dict[tuple[float, float], list[str]] = {}
     for a in sunny:
         groups.setdefault(WINDOWS[a], []).append(a)
+    th, tm = map(int, zone.turnaround.split(":"))
     out = []
     for (s, e), aspects in sorted(groups.items()):
         d = max(0.0, thaw[0] - s)  # a late warm-up pushes the window back
-        out.append(f"{'/'.join(aspects)} ~{_hhmm(s + d)}–{_hhmm(e + d)}")
-    return "; ".join(out)
+        if s + d < th + tm / 60:  # never suggest softening that starts at/after turnaround
+            out.append(f"{'/'.join(aspects)} ~{_hhmm(s + d)}–{_hhmm(e + d)}")
+    return "; ".join(out) or None

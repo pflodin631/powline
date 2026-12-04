@@ -382,7 +382,7 @@ ZONES: tuple[Zone, ...] = (
         fall_line=8,
         sheltered_b=False,
         turnaround="14:00",
-        parking="",
+        parking="Loveland Basin/Valley lots; hitchhike or shuttle back up from US-6 switchbacks.",
         local_beta=(
             "Exit east off The Ridge boundary toward Pass Lake onto US-6 switchbacks; "
             "requires a shuttle car or hitchhike back up, and gates close mid-afternoon."
@@ -403,7 +403,7 @@ ZONES: tuple[Zone, ...] = (
         fall_line=8,
         sheltered_b=False,
         turnaround="14:00",
-        parking="",
+        parking="Early Riser / High Noon lots fill by ~08:00; stage a shuttle car on Montezuma Rd (CR 5).",
         local_beta=(
             "Drop west off the Montezuma Bowl boundary toward Montezuma Rd (CR 5); "
             "requires a shuttle car or ride back to A-Basin, and gates close mid-afternoon."
@@ -424,7 +424,7 @@ ZONES: tuple[Zone, ...] = (
         fall_line=8,
         sheltered_b=False,
         turnaround="14:30",
-        parking="",
+        parking="Mary Jane base lots; hitchhike or shuttle back up US-40 from First Creek.",
         local_beta=(
             "Exit outside the Mary Jane / Panoramic Express boundary toward US-40; "
             "trend left (north) in the lower trees below 10,400 ft to hit the highway straightaway "
@@ -446,7 +446,7 @@ ZONES: tuple[Zone, ...] = (
         fall_line=7,
         sheltered_b=False,
         turnaround="14:00",
-        parking="",
+        parking="Lionshead / Golden Peak parking; stage a shuttle car on Taylor St in Minturn.",
         local_beta=(
             "Exit south off Game Point / Grand Traverse into Game Creek; "
             "3-mile runout ends on Taylor St in Minturn (shuttle car required) and gates typically close by 14:30."

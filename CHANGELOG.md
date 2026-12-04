@@ -8,6 +8,21 @@
 - Sunday CAIC carry-forward: when no rating covers Sunday yet, the latest unexpired rating is shown as `(est)`.
 - Tactical notes in the `plan` briefing (partial/full Plan A wind loading, freezing level above Plan A) and a
   one-line `local_beta` for each verified Front Range zone.
+- Resort boundary gate zones (Loveland, A-Basin, Winter Park, Vail): one Plan A pin and no Plan B; "Stay inbounds"
+  (flat -4) whenever Plan A is suppressed. Left out of rankings unless `--gates` (`rank`, `notify`, `watch`, `trip`).
+- `powline watch`: weekend Telegram alarm for verified zones on a powder dump (`--threshold-in`, default 6") or a
+  post-storm green light (CAIC Considerable+ ~20 h ago, Low/Moderate now, 72 h SWE >= 0.5"). Silent otherwise;
+  each alert is sent once.
+- `powline trip`: multi-day road trip across all six regions (default: coming Fri-Sun), with a callout when a region
+  beats the Front Range by 8+ points. Days past the 7-day forecast are skipped.
+- Spring corn calculator: on freeze-thaw days the briefing's tactical notes give a per-aspect softening window,
+  never starting at or after the zone's turnaround.
+
+### Changed
+- `powline log` is now `log <zone> --quality 1-10 [--date] [--plan A|B|INBOUNDS] [--notes]` plus `log --list`,
+  stored in `tour_logs` with that day's model score and telemetry. The old prompt-driven log and its Obsidian note
+  append are gone; existing `trip_logs` rows are kept.
+- `sync` deletes CAIC and forecast snapshots older than 7 days.
 
 ## 0.4.0 - 2026-12-04
 

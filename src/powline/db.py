@@ -96,6 +96,11 @@ class DB:
         ).fetchone()
         return (Forecast.model_validate_json(str(row[0])), row[1]) if row else None
 
+    def prune(self, before: datetime) -> None:
+        """Drop CAIC and forecast snapshots fetched before `before` (frequent watch runs grow both fast)."""
+        self.con.execute("DELETE FROM caic_snapshot WHERE fetched_at < ?", [before])
+        self.con.execute("DELETE FROM forecast_runs WHERE fetched_at < ?", [before])
+
     def alert_sent(self, day: date, zone_slug: str, trigger: str) -> bool:
         q = "SELECT 1 FROM watch_alerts WHERE alert_date = ? AND zone_slug = ? AND trigger_type = ?"
         return self.con.execute(q, [day, zone_slug, trigger]).fetchone() is not None

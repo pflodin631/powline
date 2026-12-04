@@ -320,8 +320,16 @@ def trip(
     """Multi-day road trip: which region wins the storm track."""
     from datetime import timedelta
 
-    first = _iso(start) if start else trip_start(now_local().date())
-    window = [first + timedelta(days=i) for i in range(days)]
+    today = now_local().date()
+    first = _iso(start) if start else trip_start(today)
+    last_fc = today + timedelta(days=6)  # Open-Meteo forecast_days=7
+    asked = [first + timedelta(days=i) for i in range(days)]
+    window = [d for d in asked if today <= d <= last_fc]
+    if not window:
+        err.print(f"No forecast for {asked[0]} to {asked[-1]}: choose days from {today} to {last_fc}.")
+        raise typer.Exit(1)
+    if dropped := [d for d in asked if d not in window]:
+        console.print(f"Outside the forecast, skipped: {', '.join(f'{d:%a %m-%d}' for d in dropped)}", style="yellow")
     regions = trip_regions(list(zip(window, _rows(window, _zones(None, True, gates)), strict=True)))
     t = Table(title=f"Road trip: {window[0]:%a %m-%d} to {window[-1]:%a %m-%d}")
     for col in ("Region", "Avg score", "Peak zone", "Peak day", "Cum. fcst snow"):

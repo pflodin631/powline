@@ -4,9 +4,12 @@ from dataclasses import replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import httpx
+import pytest
 import respx
 from typer.testing import CliRunner
 
+import powline.cli as cli
 from powline import briefing
 from powline.analysis import Tel
 from powline.cli import app
@@ -15,7 +18,7 @@ from powline.corn import NO_SUN, corn_window
 from powline.db import DB
 from powline.models import CaicFeature, DayObs, Forecast, Hourly
 from powline.scoring import INBOUNDS, assess
-from powline.service import GREEN_LIGHT, POWDER, trip_regions, trip_start, watch_triggers
+from powline.service import GREEN_LIGHT, POWDER, run_sync, trip_regions, trip_start, watch_triggers
 from powline.zones import BY_SLUG, ZONES
 
 from .conftest import NOW, TOUR
@@ -173,3 +176,55 @@ def test_trip_cli_renders_every_region(env: Path) -> None:
     assert r.exit_code == 0, r.output
     assert all(x in r.output for x in ("front-range", "san-juans", "sawatch", "aspen", "gunnison", "vail-summit"))
     assert "Vail (Minturn" not in r.output
+
+
+# --- review fixes -------------------------------------------------------------
+def test_prune_drops_snapshots_older_than_a_week() -> None:
+    db = DB(":memory:")
+    for age in (8, 6):
+        db.save_caic([], NOW - timedelta(days=age))
+        db.save_forecast("jones-pass", "{}", NOW - timedelta(days=age))
+    db.prune(NOW - timedelta(days=7))
+    for table in ("caic_snapshot", "forecast_runs"):
+        (left,) = db.con.execute(f"SELECT min(fetched_at) FROM {table}").fetchall()
+        assert left == (NOW - timedelta(days=6),)
+
+
+async def test_sync_prunes_with_its_own_clock() -> None:
+    db = await _synced()
+    db.save_caic([], NOW - timedelta(days=8))
+    db.save_caic([], NOW - timedelta(hours=20))  # watch's lookback survives
+    async with httpx.AsyncClient() as c, respx.mock:
+        mock_all()
+        await run_sync(db, c, NOW, [BY_SLUG["jones-pass"]])
+    ages = {NOW - t for (t,) in db.con.execute("SELECT fetched_at FROM caic_snapshot").fetchall()}
+    assert ages == {timedelta(0), timedelta(hours=20)}
+
+
+def test_corn_window_never_starts_at_or_after_turnaround() -> None:
+    day, z = date(2027, 4, 10), BY_SLUG["berthoud-pass"]  # turnaround 12:30
+    west = replace(z, plan_a=replace(z.plan_a, aspects=("E", "W")))
+    assert corn_window(_fc(20, 45), day, west) == "E ~09:00–11:30; W ~12:00–14:30"
+    assert corn_window(_fc(20, 45), day, replace(west, turnaround="12:00")) == "E ~09:00–11:30"
+    assert corn_window(_fc(20, 45, warm_from=13), day, west) is None  # E pushed to 13:00, W to 13:00
+
+
+@respx.mock
+def test_log_after_the_tour_keeps_that_days_caic(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    monkeypatch.setattr(cli, "now_local", lambda: NOW + timedelta(days=2))  # CAIC ended NOW's evening
+    r = runner.invoke(app, ["log", "jones-pass", "--date", "2026-12-03", "--quality", "6"])
+    assert r.exit_code == 0, r.output
+    (row,) = DB(str(env / "data" / "p.duckdb")).tour_logs()
+    assert row["caic_level"] is not None and row["predicted_score"] is not None
+
+
+@respx.mock
+def test_trip_skips_days_past_the_forecast(env: Path) -> None:
+    mock_all()
+    r = runner.invoke(app, ["trip", "--start", "2026-12-08", "--days", "4"], env={"COLUMNS": "240"})
+    assert r.exit_code == 0, r.output
+    assert "skipped: Thu 12-10, Fri 12-11" in r.output and "Tue 12-08 to Wed 12-09" in r.output
+    r = runner.invoke(app, ["trip", "--start", "2026-12-10"])
+    assert r.exit_code == 1 and "No forecast" in r.output
