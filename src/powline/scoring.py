@@ -16,6 +16,14 @@ NO_TOUR_FLAG = "High/Extreme: avoid avalanche terrain, consider not going"
 ALERTS = {EXPIRED, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG}  # flags that must be shown prominently
 
 
+THIN_BASE_IN = 24.0
+
+
+def thin_base_penalty(base_in: float | None) -> int:
+    """Early-season sharky-coverage penalty: 0 at/above 24", up to 10."""
+    return 0 if base_in is None or base_in >= THIN_BASE_IN else min(10, round((THIN_BASE_IN - base_in) * 0.6))
+
+
 @dataclass(frozen=True)
 class Assessment:
     zone: Zone
@@ -27,6 +35,26 @@ class Assessment:
     safe_aspects: tuple[str, ...]
     band_m: tuple[int, int]
     flags: list[str] = field(default_factory=list)
+
+    @property
+    def base_depth_in(self) -> float | None:
+        return self.tel.base_depth_in if self.tel else None
+
+    @property
+    def forecast_snow_in(self) -> float:
+        return self.storm.forecast_snow_in
+
+    @property
+    def wind_gust_mph(self) -> float | None:
+        return self.storm.wind_gust_mph
+
+    @property
+    def max_temp_f(self) -> float | None:
+        return self.storm.max_temp_f
+
+    @property
+    def freezing_level_ft(self) -> float | None:
+        return self.storm.freezing_level_ft
 
     @property
     def danger_label(self) -> str:
@@ -71,6 +99,7 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
     if storm.temp_f is not None:
         pts += 15 * min(1.0, max(0.0, (32 - storm.temp_f) / 17))
     pts += 2.5 * zone.board_score
+    pts -= thin_base_penalty(tel.base_depth_in if tel else None)
     if suppress_a:  # danger penalty, halved when Plan B is sheltered trees
         pts -= 8 * ((lvl if lvl > 2 else 3) - 2) * (0.5 if zone.sheltered_b else 1.0)
 

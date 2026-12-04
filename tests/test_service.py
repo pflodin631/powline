@@ -72,3 +72,20 @@ async def test_station_cache_invalidated_when_zone_moves_or_legacy_row() -> None
             await run_sync(db, c, NOW)
         assert stations.called
     assert db.station_known(z.slug, z.plan_a.lat, z.plan_a.lon)
+
+
+def test_briefing_formats_base_and_gusts() -> None:
+    from datetime import date
+
+    from powline import briefing
+    from powline.analysis import Storm, Tel
+    from powline.models import CaicProps
+    from powline.scoring import assess
+    from powline.zones import BY_SLUG
+
+    storm = Storm(0, 0, 8000, "steady", 20.0, 19.0, 270, 30.0, False, 0.0, 3.0, 34, 28, 11000)
+    tel = Tel((0.4, 0.4, 0.4), (0.0, 0.0, 0.0), None, date(2026, 1, 3), 8.0, 2.0)
+    a = assess(BY_SLUG["berthoud-pass"], CaicProps(danger_level=2), tel, storm)
+    assert briefing.wind_text(a) == "19G34 mph W"
+    assert briefing.snow_text(a) == '8" base (+0.4" / +0.0")'
+    assert a.forecast_snow_in == 3.0 and a.max_temp_f == 28 and a.freezing_level_ft == 11000

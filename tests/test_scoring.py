@@ -86,3 +86,13 @@ def test_band_and_sms_use_plan_coordinates() -> None:
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     for x, spot in ((a, z.plan_a), (b, z.plan_b)):
         assert f"{spot.lat:.5f}, {spot.lon:.5f}" in checkin_sms(x, TOUR, "", s)
+
+
+@pytest.mark.parametrize(("base", "penalty"), [(8.0, 10), (23.0, 1), (24.0, 0), (None, 0)])
+def test_thin_base_penalty_boundary(base: float | None, penalty: int) -> None:
+    z = BY_SLUG["berthoud-pass"]
+    deep = Tel(TEL.swe, TEL.depth, TEL.density_pct, TOUR, 60.0)
+    thin = Tel(TEL.swe, TEL.depth, TEL.density_pct, TOUR, base)
+    a, b = assess(z, props(2), deep, STORM), assess(z, props(2), thin, STORM)
+    assert round(a.score - b.score) == penalty
+    assert b.base_depth_in == base

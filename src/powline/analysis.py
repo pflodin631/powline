@@ -40,6 +40,8 @@ class Tel:
     depth: tuple[float | None, float | None, float | None]
     density_pct: float | None  # 72h new-snow density
     as_of: date
+    base_depth_in: float | None = None  # latest non-null SNWD
+    base_swe_in: float | None = None  # latest non-null WTEQ
 
 
 def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
@@ -57,7 +59,12 @@ def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
     swe = (delta("wteq", 1), delta("wteq", 2), delta("wteq", 3))
     depth = (delta("snwd", 1), delta("snwd", 2), delta("snwd", 3))
     dens = round(100 * swe[2] / depth[2], 1) if swe[2] is not None and depth[2] and depth[2] > 0 else None
-    return Tel(swe, depth, dens, last)
+
+    def latest(field: str) -> float | None:
+        newest = sorted(obs, key=lambda o: o.day, reverse=True)
+        return next((v for o in newest if (v := getattr(o, field)) is not None), None)
+
+    return Tel(swe, depth, dens, last, latest("snwd"), latest("wteq"))
 
 
 @dataclass(frozen=True)
@@ -72,6 +79,10 @@ class Storm:
     max_wind_mph: float
     slab_risk: bool
     window_in: float = 0.0  # forecast snowfall from now to tour day 16:00
+    forecast_snow_in: float = 0.0  # tour-day 24h snowfall
+    wind_gust_mph: float | None = None  # tour-day daytime peak gust
+    max_temp_f: float | None = None  # tour-day daytime high
+    freezing_level_ft: float | None = None  # tour-day daytime max
 
 
 def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
@@ -117,6 +128,11 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
                 break
 
     temp = mean(fin(h.temperature_2m[i] for i in idx))
+    day = [i for i, t in enumerate(h.time) if t.date() == tour]
+    dayt = [i for i in day if 6 <= h.time[i].hour <= 16]
+    gust = max(fin(h.wind_gusts_10m[i] for i in dayt), default=None)
+    tmax = max(fin(h.temperature_2m[i] for i in dayt), default=None)
+    flmax = max(fin(h.freezing_level_height[i] for i in dayt), default=None)
     fl_now = fin(h.freezing_level_height[i] for i in past[-1:]) if past else []
     return Storm(
         trailing72_in=snow(past),
@@ -129,6 +145,10 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
         max_wind_mph=round(max((s for _, s in ws), default=0.0), 1),
         slab_risk=slab,
         window_in=snow(win),
+        forecast_snow_in=snow(day),
+        wind_gust_mph=None if gust is None else round(gust),
+        max_temp_f=None if tmax is None else round(tmax),
+        freezing_level_ft=None if flmax is None else round(flmax * to_ft),
     )
 
 

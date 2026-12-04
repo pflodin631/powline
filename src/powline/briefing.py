@@ -50,6 +50,20 @@ def fmt(x: float | None, unit: str = '"') -> str:
     return "n/a" if x is None else f"{x:+.1f}{unit}"
 
 
+def wind_text(a: Assessment) -> str:
+    """e.g. "19 mph W" or "19G34 mph W" when gusts exceed sustained wind by 10+ mph."""
+    s, g = a.storm, a.wind_gust_mph
+    gust = f"G{g:.0f}" if g is not None and g - s.wind_mph >= 10 else ""
+    return f"{s.wind_mph:.0f}{gust} mph {compass(s.wind_from_deg)}"
+
+
+def snow_text(a: Assessment) -> str:
+    """e.g. '8" base (+0.4" / +0.0")'; base omitted when unknown."""
+    t = a.tel
+    delta = f"{fmt(t.swe[2])} / {fmt(t.depth[2])}" if t else "n/a"
+    return delta if a.base_depth_in is None else f'{a.base_depth_in:.0f}" base ({delta})'
+
+
 def _spot(label: str, s: Spot) -> str:
     slope = f"{s.slope_deg[0]}-{s.slope_deg[1]}°" if s.slope_deg[1] else "n/a"
     pos = f"{s.lat:.5f}, {s.lon:.5f}, {ft(s.elev_m):,} ft"
@@ -104,7 +118,14 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             "## Avalanche & weather",
             f"- **CAIC:** {a.danger_label}. {(c.travel_advice if c else None) or 'No travel advice available.'}{link}",
             f"- {tel}",
+            "- Base depth: "
+            + ("n/a" if a.base_depth_in is None else f'{a.base_depth_in:.0f}"')
+            + ("" if t is None or t.base_swe_in is None else f' ({t.base_swe_in:.1f}" SWE)'),
             f'- Snowfall: {w.trailing72_in:.1f}" past 72h, {w.forward48_in:.1f}" next 48h',
+            f'- 24h forecast snow (tour day): {a.forecast_snow_in:.1f}"',
+            f"- Peak gusts (tour day): {'n/a' if a.wind_gust_mph is None else f'{a.wind_gust_mph:.0f} mph'}",
+            f"- Daytime high / freezing level: {'n/a' if a.max_temp_f is None else f'{a.max_temp_f:.0f}°F'} / "
+            f"{'n/a' if a.freezing_level_ft is None else f'{a.freezing_level_ft:,.0f} ft'}",
             f"- Freezing level: {w.freezing_ft if w.freezing_ft is not None else 'n/a'} ft, {w.freezing_trend}",
             f"- Ridge wind (80 m): {w.wind_mph:.0f} mph from {compass(w.wind_from_deg)} (max {w.max_wind_mph:.0f}); "
             f"mean temp {'n/a' if w.temp_f is None else f'{w.temp_f:.0f}°F'}",
