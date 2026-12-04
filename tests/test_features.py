@@ -153,6 +153,8 @@ def test_watch_respects_max_radius_unless_all(env: Path) -> None:
     assert alerted() and alerted() <= near
     assert runner.invoke(app, ["watch", "--no-sync", "--threshold-in", "0", "--all"], env=tg_env).exit_code == 0
     assert alerted() - near
+    r = runner.invoke(app, ["watch", "--no-sync"], env={"MAX_RADIUS_MI": "1"})
+    assert r.exit_code == 1 and "No zones within 1 mi" in r.output
 
 
 # --- field log ----------------------------------------------------------------
