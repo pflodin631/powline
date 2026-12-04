@@ -175,7 +175,7 @@ def test_trip_regions_group_average_peak_and_snow() -> None:
     fr, sj, sj2 = BY_SLUG["berthoud-pass"], BY_SLUG["wolf-creek-pass"], BY_SLUG["molas-pass"]
     deep = replace(STORM, trailing72_in=20.0, forecast_snow_in=8.0)
     none = replace(STORM, forecast_snow_in=None)  # beyond the forecast: counts as 0
-    dry = replace(STORM, trailing72_in=0.0, forward48_in=0.0, forecast_snow_in=0.0)
+    dry = replace(STORM, trailing72_in=0.0, forward_in=0.0, forecast_snow_in=0.0)
     flat = Tel((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), None, TOUR)
     rows = [
         (d1, [assess(fr, props(4), flat, dry), assess(sj, props(2), TEL, deep), assess(sj2, props(2), TEL, none)]),
