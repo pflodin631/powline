@@ -1,9 +1,9 @@
 # powline
 
 Weekend backcountry snowboard trip planning for Colorado: 18 zones across the Front Range, Vail & Summit,
-Sawatch, Aspen, Gunnison and the San Juans. By default only zones within `MAX_RADIUS_MI` of your home location
-are used. Pulls CAIC danger ratings, SNOTEL snowpack and Open-Meteo ridge-top weather, scores the zones, and writes
-a briefing + GPX.
+Sawatch, Aspen, Gunnison and the San Juans. Set a home location to only use zones within `MAX_RADIUS_MI` of it;
+without one every zone is used. Pulls CAIC danger ratings, SNOTEL snowpack and Open-Meteo ridge-top weather, scores
+the zones, and writes a briefing + GPX.
 
 **It is a planning aid, not an avalanche forecast.** Always read the full CAIC forecast, and verify the seed
 coordinates, slope bands and elevations in `src/powline/zones.py` on CalTopo/Garmin Explore before relying on them.
@@ -36,10 +36,10 @@ TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 EMERGENCY_CONTACT_NAME=
 EMERGENCY_CONTACT_PHONE=
-VEHICLE_INFO=Green Subaru Outback CO ABC123   # example; goes in the check-in text
-HOME_LAT=39.7555        # default: Golden, CO
-HOME_LON=-105.2211
-MAX_RADIUS_MI=110       # zones whose Plan A is farther than this are skipped
+VEHICLE_INFO=           # optional, e.g. "Silver sedan, plate ABC-123"; goes in the check-in text
+HOME_LAT=               # optional home location, e.g. 39.74 / -104.99; unset means every zone
+HOME_LON=
+MAX_RADIUS_MI=110       # with a home set, zones whose Plan A is farther than this are skipped
 DEFAULT_REGION=         # optional: front-range, vail-summit, sawatch, aspen, gunnison, san-juans
 DB_PATH=data/powline.duckdb
 OUTPUT_DIR=output
@@ -236,7 +236,8 @@ the day. Those come from the CAIC forecast and observations and from your own fi
   frequent timer never repeats an alert. When Telegram isn't configured, `watch` prints the alert and doesn't
   record it, so it fires again on the next run while the condition still holds.
 - `trip` scores every zone for each day in the window, groups them by region and flags any region whose average beats
-  `front-range` by 8+ points. CAIC ratings beyond the published day are whatever is current, so treat later days
+  your home region (`DEFAULT_REGION`, else the region nearest `HOME_LAT`/`HOME_LON`) by 8+ points; with neither
+  set there is no home region to compare against. CAIC ratings beyond the published day are whatever is current, so treat later days
   as forecast-only.
 - Stale data is flagged, not hidden: forecast cache older than 12 h, SNOTEL older than 48 h, expired CAIC rating.
 - The nearest station above 9,000 ft within 40 km is cached per zone on first sync.

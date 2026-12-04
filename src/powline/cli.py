@@ -25,7 +25,7 @@ from .service import (
     weekend_dates,
 )
 from .sources import FORECAST_DAYS, now_local
-from .zones import BY_SLUG, REGIONS, ZONES, Zone, select_zones
+from .zones import BY_SLUG, REGIONS, ZONES, Zone, nearest_region, select_zones
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry snowboard briefings.")
 console = Console()
@@ -150,7 +150,7 @@ def plan(
     date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD (default: coming Saturday)"),
     partner: str = typer.Option("", "--partner", help="Touring partner's name (optional)"),
 ) -> None:
-    """Write the Obsidian briefing (.md) and Garmin/CalTopo GPX for a zone."""
+    """Write the Markdown briefing (.md) and GPX waypoints for a zone."""
     if zone_slug not in BY_SLUG:
         raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
     tour, s = _iso(date_) if date_ else _day("saturday"), Settings()
@@ -340,11 +340,13 @@ def trip(
             f'{r.snow_in:.1f}"',
         )  # fmt: skip
     console.print(t)
-    home = next((r for r in regions if r.region == "front-range"), None)
+    s = Settings()
+    base = s.default_region or nearest_region(s.home_lat, s.home_lon)
+    home = next((r for r in regions if r.region == base), None)
     for r in regions:
         if home and r.region != home.region and r.avg_score - home.avg_score >= 8:
             console.print(
-                f"Road trip: {r.region} beats front-range by {r.avg_score - home.avg_score:.0f} pts "
+                f"Road trip: {r.region} beats {home.region} by {r.avg_score - home.avg_score:.0f} pts "
                 f"(peak {r.peak.zone.name} {r.peak_day:%a})",
                 style="bold green",
             )

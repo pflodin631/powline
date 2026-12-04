@@ -1,1 +1,1 @@
-"""powline: Front Range backcountry snowboard trip briefing."""
+"""powline: Colorado backcountry snowboard trip briefing."""
