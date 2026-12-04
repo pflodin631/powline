@@ -30,6 +30,12 @@ def test_snotel_deltas() -> None:
     assert snotel_summary([]) is None
 
 
+def test_snotel_depth_only_station_still_gives_base() -> None:
+    d = date(2026, 12, 2)
+    t = snotel_summary([DayObs(day=d - timedelta(days=1), snwd=7.0), DayObs(day=d, snwd=8.0)])
+    assert t and t.base_depth_in == 8.0 and t.base_swe_in is None and t.swe == (None, None, None)
+
+
 def test_compass_and_wind_loading() -> None:
     assert compass(263) == "W" and compass(359) == "N" and angle_diff(350, 10) == 20
     lee, scoured = wind_aspects(20, 270)  # west wind loads east-facing slopes
@@ -78,3 +84,14 @@ def test_null_hours_become_nan_not_zero() -> None:
     # Open-Meteo sends null for missing hours: they must become NaN (skipped by analysis), not 0.0
     assert fc.hourly.temperature_2m[0] == 1.0 and math.isnan(fc.hourly.temperature_2m[1])
     assert fc.hourly.time[1] == datetime(2026, 11, 30, 1, 0)
+
+
+def test_tour_day_outside_forecast_is_none_not_zero() -> None:
+    from powline.models import Forecast
+
+    fc = Forecast.model_validate_json(raw("open_meteo.json"))
+    far = storm_summary(fc, NOW, date(2027, 1, 1))
+    assert far.forecast_snow_in is None and far.day_peak_mph is None and far.day_wind_mph is None
+    near = storm_summary(fc, NOW, TOUR)
+    assert near.forecast_snow_in is not None and near.day_wind_mph is not None
+    assert near.day_peak_mph is not None and near.day_peak_mph >= near.day_wind_mph

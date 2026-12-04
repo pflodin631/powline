@@ -51,10 +51,16 @@ def fmt(x: float | None, unit: str = '"') -> str:
 
 
 def wind_text(a: Assessment) -> str:
-    """e.g. "19 mph W" or "19G34 mph W" when gusts exceed sustained wind by 10+ mph."""
-    s, g = a.storm, a.wind_gust_mph
-    gust = f"G{g:.0f}" if g is not None and g - s.wind_mph >= 10 else ""
-    return f"{s.wind_mph:.0f}{gust} mph {compass(s.wind_from_deg)}"
+    """e.g. "19 mph W" or "19G34 mph W" when tour-day peak exceeds tour-day mean wind by 10+ mph."""
+    s, w, p = a.storm, a.storm.day_wind_mph, a.storm.day_peak_mph
+    if w is None or p is None:  # tour day outside the forecast: fall back to the window mean, no gust
+        return f"{s.wind_mph:.0f} mph {compass(s.wind_from_deg)}"
+    return f"{round(w)}{f'G{round(p)}' if p - w >= 10 else ''} mph {compass(s.wind_from_deg)}"
+
+
+def fcst_text(a: Assessment) -> str:
+    f = a.forecast_snow_in
+    return f'+{f:.0f}" fcst' if f is not None and f >= 0.5 else ""
 
 
 def snow_text(a: Assessment) -> str:
@@ -122,7 +128,8 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             + ("n/a" if a.base_depth_in is None else f'{a.base_depth_in:.0f}"')
             + ("" if t is None or t.base_swe_in is None else f' ({t.base_swe_in:.1f}" SWE)'),
             f'- Snowfall: {w.trailing72_in:.1f}" past 72h, {w.forward48_in:.1f}" next 48h',
-            f'- 24h forecast snow (tour day): {a.forecast_snow_in:.1f}"',
+            "- 24h forecast snow (tour day): "
+            + ("n/a" if a.forecast_snow_in is None else f'{a.forecast_snow_in:.1f}"'),
             f"- Peak gusts (tour day): {'n/a' if a.wind_gust_mph is None else f'{a.wind_gust_mph:.0f} mph'}",
             f"- Daytime high / freezing level: {'n/a' if a.max_temp_f is None else f'{a.max_temp_f:.0f}°F'} / "
             f"{'n/a' if a.freezing_level_ft is None else f'{a.freezing_level_ft:,.0f} ft'}",
@@ -205,7 +212,8 @@ def _card(i: int, a: Assessment) -> list[str]:
     snow = [f'{swe:+.1f}" SWE'] if swe else []  # omit None and 0.0
     if s.window_in:
         snow.append(f'+{s.window_in:.0f}" fcst')
-    stats = [caic, f"{s.wind_mph:.0f} mph {compass(s.wind_from_deg)}", *snow]
+    base = [] if a.base_depth_in is None else [f'Base: {a.base_depth_in:.0f}"']
+    stats = [caic, f"{s.wind_mph:.0f} mph {compass(s.wind_from_deg)}", *base, *snow]
     lines = [
         f"<b>{i}. {_e(a.zone.name)} ({a.score:.0f})</b> · <code>{_e(a.line_label)}</code>",
         "   " + " · ".join(stats),

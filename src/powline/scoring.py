@@ -41,12 +41,12 @@ class Assessment:
         return self.tel.base_depth_in if self.tel else None
 
     @property
-    def forecast_snow_in(self) -> float:
+    def forecast_snow_in(self) -> float | None:
         return self.storm.forecast_snow_in
 
     @property
     def wind_gust_mph(self) -> float | None:
-        return self.storm.wind_gust_mph
+        return self.storm.day_peak_mph
 
     @property
     def max_temp_f(self) -> float | None:
@@ -99,7 +99,10 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
     if storm.temp_f is not None:
         pts += 15 * min(1.0, max(0.0, (32 - storm.temp_f) / 17))
     pts += 2.5 * zone.board_score
-    pts -= thin_base_penalty(tel.base_depth_in if tel else None)
+    base = tel.base_depth_in if tel else None
+    if penalty := thin_base_penalty(base):
+        pts -= penalty
+        flags.append(f'Thin base ({base:.0f}"): early-season coverage penalty -{penalty}')
     if suppress_a:  # danger penalty, halved when Plan B is sheltered trees
         pts -= 8 * ((lvl if lvl > 2 else 3) - 2) * (0.5 if zone.sheltered_b else 1.0)
 

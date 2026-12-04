@@ -45,7 +45,7 @@ class Tel:
 
 
 def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
-    by_day = {o.day: o for o in obs if o.wteq is not None}
+    by_day = {o.day: o for o in obs if o.wteq is not None or o.snwd is not None}
     if not by_day:
         return None
     last = max(by_day)
@@ -79,8 +79,9 @@ class Storm:
     max_wind_mph: float
     slab_risk: bool
     window_in: float = 0.0  # forecast snowfall from now to tour day 16:00
-    forecast_snow_in: float = 0.0  # tour-day 24h snowfall
-    wind_gust_mph: float | None = None  # tour-day daytime peak gust
+    forecast_snow_in: float | None = 0.0  # tour-day 24h snowfall; None = tour day not in forecast
+    day_peak_mph: float | None = None  # tour-day 06-16h peak of 80 m wind and 10 m gusts
+    day_wind_mph: float | None = None  # tour-day 06-16h mean 80 m wind
     max_temp_f: float | None = None  # tour-day daytime high
     freezing_level_ft: float | None = None  # tour-day daytime max
 
@@ -130,7 +131,8 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
     temp = mean(fin(h.temperature_2m[i] for i in idx))
     day = [i for i, t in enumerate(h.time) if t.date() == tour]
     dayt = [i for i in day if 6 <= h.time[i].hour <= 16]
-    gust = max(fin(h.wind_gusts_10m[i] for i in dayt), default=None)
+    day_ws = fin(h.wind_speed_80m[i] for i in dayt)
+    peak = max([*day_ws, *fin(h.wind_gusts_10m[i] for i in dayt)], default=None)
     tmax = max(fin(h.temperature_2m[i] for i in dayt), default=None)
     flmax = max(fin(h.freezing_level_height[i] for i in dayt), default=None)
     fl_now = fin(h.freezing_level_height[i] for i in past[-1:]) if past else []
@@ -145,8 +147,9 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
         max_wind_mph=round(max((s for _, s in ws), default=0.0), 1),
         slab_risk=slab,
         window_in=snow(win),
-        forecast_snow_in=snow(day),
-        wind_gust_mph=None if gust is None else round(gust),
+        forecast_snow_in=snow(day) if day else None,
+        day_peak_mph=peak,
+        day_wind_mph=mean(day_ws),
         max_temp_f=None if tmax is None else round(tmax),
         freezing_level_ft=None if flmax is None else round(flmax * to_ft),
     )
