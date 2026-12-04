@@ -48,10 +48,46 @@ def snow_text(a: Assessment) -> str:
     return delta if a.base_depth_in is None else f'{a.base_depth_in:.0f}" base ({delta})'
 
 
-def _spot(label: str, s: Spot) -> str:
+def _spot_text(s: Spot) -> str:
     slope = f"{s.slope_deg[0]}-{s.slope_deg[1]}°" if s.slope_deg[1] else "n/a"
-    pos = f"{s.lat:.5f}, {s.lon:.5f}, {ft(s.elev_m):,} ft"
-    return f"- **{label}:** {s.name}: {pos}, slope {slope}"
+    return f"{s.name}: {s.lat:.5f}, {s.lon:.5f}, {ft(s.elev_m):,} ft, slope {slope}"
+
+
+def _spot(label: str, s: Spot) -> str:
+    return f"- **{label}:** {_spot_text(s)}"
+
+
+def aspects_text(a: Assessment) -> str:
+    if a.plan == "NONE":
+        return "none (no tour recommended)"
+    if a.plan == "INBOUNDS":
+        return "none outside the ropes"
+    return f"{'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft"
+
+
+def summary(a: Assessment, tour: date) -> str:
+    """Plain-text terminal digest printed by `plan`; the .md keeps the full detail."""
+    z, w = a.zone, a.storm
+    est = ": CAIC has not published this day yet, recheck the evening before" if a.caic_provisional else ""
+    base = "n/a" if a.base_depth_in is None else f'{a.base_depth_in:.0f}"'
+    fcst = "n/a" if a.forecast_snow_in is None else f'{a.forecast_snow_in:.1f}"'
+    high = "n/a" if a.max_temp_f is None else f"{a.max_temp_f:.0f}°F"
+    spots = [("Plan A" + (" (suppressed)" if a.plan != "A" else ""), z.plan_a), ("Plan B", z.plan_b)]
+    return "\n".join(
+        [
+            f"{z.name}, {tour:%A %b} {tour.day}: score {a.score:.0f}/100, {a.line_label}",
+            "",
+            f"- Avalanche danger: {a.danger_label}{est}",
+            f'- Snow: base {base}. {w.trailing72_in:.1f}" past 72h, {fcst} forecast for the tour day, '
+            f'{w.forward48_in:.1f}" next 48h',
+            f"- Wind and temperature: ridge wind {wind_text(a)} on the day "
+            f"(window mean {w.wind_mph:.0f}, max {w.max_wind_mph:.0f}). High {high}.",
+            *[f"- {label}: {_spot_text(sp)}" for label, sp in spots if sp is not None],
+            f"- Safe aspects: {aspects_text(a)}",
+            f"- Times: turnaround {z.turnaround}, overdue alarm {overdue_at(a, tour):%H:%M} MT",
+            *[f"- ⚠ {f}" for f in a.flags if f not in a.alerts],
+        ]
+    )
 
 
 def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
@@ -131,11 +167,7 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
                 if a.plan == "INBOUNDS"
                 else []
             ),
-            "- Safe aspects: none (no tour recommended)"
-            if a.plan == "NONE"
-            else "- Safe aspects: none outside the ropes"
-            if a.plan == "INBOUNDS"
-            else f"- Safe aspects: {'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft",
+            f"- Safe aspects: {aspects_text(a)}",
             f"- Turnaround: {z.turnaround} MT (hard)",
             f"- Overdue alarm: {overdue_at(a, tour):%H:%M} MT",
             *([f"- Parking: {z.parking}"] if z.parking else []),

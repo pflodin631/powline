@@ -5,6 +5,7 @@ import duckdb
 import httpx
 import pytest
 import respx
+import typer
 from typer.testing import CliRunner
 
 import powline.cli as cli
@@ -81,6 +82,8 @@ def test_full_flow(env: Path) -> None:
 
     r = runner.invoke(app, ["plan", "hidden-valley", "--date", "2026-12-05", "--partner", "Alex"])
     assert r.exit_code == 0, r.output
+    for needle in ("Hidden Valley (RMNP), Saturday Dec 5: score", "- Avalanche danger:", "- Safe aspects:", "- Times:"):
+        assert needle in r.output, needle
     md = (env / "out" / "2026-12-05-hidden-valley.md").read_text()
     for needle in ("Vehicle: Silver sedan", "HARD OVERDUE ALARM: Sat 2026-12-05 14:30"):
         assert needle in md, needle
@@ -189,3 +192,13 @@ def test_rank_and_notify_default_to_the_weekend(env: Path) -> None:
     assert "Sunday 2026-12-06" in r.output and "Saturday" not in r.output
     r = runner.invoke(app, ["notify"], env={"COLUMNS": "240"})
     assert r.exit_code == 0 and "\nSaturday\n" in r.output and "\nSunday\n" in r.output
+
+
+def test_date_accepts_slashes(env: Path) -> None:  # env pins today to 2026-12-03
+    assert cli._iso("12/05") == cli._iso("12/05/2026") == cli._iso("2026-12-05") == date(2026, 12, 5)
+    assert cli._iso("01/03") == date(2027, 1, 3)  # nearest year: next January
+    assert cli._iso("11/20") == date(2026, 11, 20)  # recent past stays this year (log)
+    assert cli._iso("02/29") == date(2028, 2, 29)  # nearest leap year
+    for bad in ("12/05/26", "13/01", "12", "12/05/2026/1", "x/y"):
+        with pytest.raises(typer.BadParameter):
+            cli._iso(bad)
