@@ -2,8 +2,8 @@
 
 import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta
 
 import httpx
 
@@ -54,6 +54,7 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
     """Score every zone from cached data, best first. Raises NoData if never synced."""
     features = db.load_caic()
     aware = now.replace(tzinfo=DENVER)
+    sunday_start = datetime.combine(tour, time(), DENVER)
     out: list[Assessment] = []
     for z in zones:
         cached = db.load_forecast(z.slug)
@@ -70,6 +71,9 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
         if tel and now.date() - tel.as_of > timedelta(days=2):
             warn.append(STALE_SNOTEL)
         a = assess(z, props, tel, storm_summary(fc, now, tour))
+        # CAIC rarely publishes Sunday before Saturday: carry the latest unexpired rating forward, marked (est)
+        if tour.weekday() == 6 and props and (props.end_date is None or props.end_date < sunday_start):
+            a = replace(a, caic_provisional=True)
         a.flags[:0] = warn
         out.append(a)
     if not out:
@@ -90,6 +94,12 @@ def next_weekday(name: str, today: date) -> date:
     except ValueError:
         raise ValueError(f"unknown day {name!r}; use a weekday name like 'saturday'") from None
     return today + timedelta(days=(target - today.weekday()) % 7)
+
+
+def weekend_dates(today: date) -> list[date]:
+    """Upcoming Sat+Sun on weekdays, today+tomorrow on Saturday, just today on Sunday."""
+    sat = next_weekday("saturday", today)
+    return [today] if today.weekday() == 6 else [sat, sat + timedelta(days=1)]
 
 
 @dataclass(frozen=True)

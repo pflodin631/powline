@@ -16,13 +16,16 @@ Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 ```sh
 uv sync                                  # install
 cp .env.example .env                     # optional: Telegram, home location, region
-uv run powline rank                      # rank zones for the coming Saturday
+uv run powline rank                      # rank zones for the coming weekend (Saturday + Sunday tables)
 uv run powline rank sunday -r front-range
+uv run powline rank --date 2026-12-12    # one specific day
 uv run powline plan berthoud-pass        # write .md + .gpx to output/ for the coming Saturday
 uv run powline plan berthoud-pass --date 2026-12-12 --partner "Sam"
 ```
 
-The day is optional and defaults to `saturday`. `rank`, `notify` and `plan` fetch fresh data on their own when the
+For `rank` and `notify` the day is optional: without a day or `--date` they cover the coming weekend (Saturday and
+Sunday on weekdays, today and tomorrow on Saturday, today on Sunday), and `notify` sends both days in one message.
+`plan` defaults to the coming Saturday. `rank`, `notify` and `plan` fetch fresh data on their own when the
 cache is missing or older than 12 h, so you rarely need `powline sync` by hand (use it in a timer, or to refresh
 early). If the fetch fails they fall back to cached data and flag it as stale.
 
@@ -50,10 +53,10 @@ Zone selection for `sync`, `rank`, `notify` and `outlook`: `--all` (every zone) 
 | Command | What it does |
 | --- | --- |
 | `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo into `data/powline.duckdb` |
-| `powline rank [day] [-r R \| --all]` | Rich table ranking the selected zones |
+| `powline rank [day \| --date YYYY-MM-DD] [-r R \| --all]` | Rich table ranking the selected zones |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
-| `powline notify [day] [-r R \| --all]` | Telegram briefing (skipped if token/chat id unset) |
+| `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all]` | Telegram briefing (skipped if token/chat id unset) |
 | `powline log <zone> --date YYYY-MM-DD` | Post-tour log (asks four questions) to DuckDB + appended to the note |
 
 Zone slugs by region:
@@ -118,6 +121,8 @@ point, with the name (1 Low … 5 Extreme). Keep in mind:
 
 - It is the rating in force **when the data was synced**, not a forecast for the tour day. `rank saturday` run on
   Thursday shows Thursday's rating.
+- On Sunday, if CAIC has not published a rating that covers Sunday yet, the latest unexpired rating is carried
+  forward and marked `(est)`, e.g. `2 Moderate (est)`. It is an estimate: check the real Sunday forecast before you go.
 - It is one number for the zone. It carries no elevation bands, no avalanche problems, no aspect/elevation rose, no
   likelihood or size. Read the full forecast at [avalanche.state.co.us](https://avalanche.state.co.us) for all of that.
 - `No CAIC rating` (no polygon matched, or the rating expired) is **treated as Considerable**: Plan A suppressed,

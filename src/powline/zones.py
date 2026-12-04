@@ -39,6 +39,7 @@ class Zone:
     parking: str
     verified: bool = False  # pins checked on CalTopo / Garmin Explore
     treeline_m: int = TREELINE_M  # regional; Plan B must sit below it
+    local_beta: str = ""  # one practical local note (verified zones only)
 
     @property
     def board_score(self) -> int:
@@ -63,6 +64,10 @@ ZONES: tuple[Zone, ...] = (
             "Summit lot (~11,307 ft) fills by ~07:30 on powder Saturdays; "
             "no US-40 roadside parking (overflow at lower hairpin/Mary Jane)."
         ),
+        local_beta=(
+            "Both sides of US-40 drop into avalanche paths that end at the highway: start early and never ski "
+            "onto the road with traffic below."
+        ),
         verified=True,
     ),
     Zone(
@@ -79,6 +84,10 @@ ZONES: tuple[Zone, ...] = (
         sheltered_b=False,
         turnaround="12:00",
         parking="Tiny lots fill by ~07:30; shuttle back up US-6 required.",
+        local_beta=(
+            "Laps rely on hitching or a shuttle back up US-6; the pass closes in storms, so check CDOT road "
+            "status before driving up."
+        ),
         verified=True,
     ),
     Zone(
@@ -95,6 +104,10 @@ ZONES: tuple[Zone, ...] = (
         sheltered_b=True,
         turnaround="12:30",
         parking="Plowed trailhead holds ~15 cars; road can be rough. Arrive by 07:30.",
+        local_beta=(
+            "The skin follows the Henderson Mine road past slide paths above it; keep spacing through the "
+            "runouts on the way up."
+        ),
         verified=True,
     ),
     Zone(
@@ -111,6 +124,7 @@ ZONES: tuple[Zone, ...] = (
         sheltered_b=True,
         turnaround="13:00",
         parking="Winter gate lot (Brainard Lake Rd, fee) fills by ~09:00 weekends.",
+        local_beta=("The winter gate adds roughly 2 mi of flat road each way: budget it into the turnaround."),
         verified=True,
     ),
     Zone(
@@ -127,6 +141,10 @@ ZONES: tuple[Zone, ...] = (
         sheltered_b=True,
         turnaround="12:30",
         parking="RMNP winter pull-offs; park entrance fee applies. Lot fills by ~09:00.",
+        local_beta=(
+            "RMNP rules apply (no dogs, entrance fee); the old ski-area runs are sheltered but the upper slopes "
+            "are open to Trail Ridge winds."
+        ),
         verified=True,
     ),
     Zone(
@@ -145,6 +163,10 @@ ZONES: tuple[Zone, ...] = (
         sheltered_b=True,
         turnaround="12:30",
         parking="Several plowed lots near the summit; usually space until ~09:30.",
+        local_beta=(
+            "North of the Front Range core, it often gets different wind and snow than I-70 zones: check the "
+            "CAIC Northern Front Range polygon specifically."
+        ),
         verified=True,
     ),
     Zone(
@@ -163,6 +185,10 @@ ZONES: tuple[Zone, ...] = (
         parking=(
             "Plowed trailhead holds ~10 cars; stay on the non-motorized (Butler Gulch) side of the "
             "Henderson Mine road. Arrive by 07:30."
+        ),
+        local_beta=(
+            "Popular and busy: the upper trail crosses avalanche runouts below the bowl, so do not linger there "
+            "and watch for parties above you."
         ),
         verified=True,
     ),

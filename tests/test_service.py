@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
+import pytest
 import respx
 
 from powline import briefing, sources
@@ -11,7 +12,7 @@ from powline.config import Settings
 from powline.db import DB
 from powline.models import CaicProps
 from powline.scoring import EXPIRED, NO_UNLOADED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
-from powline.service import assess_all, run_sync
+from powline.service import assess_all, run_sync, weekend_dates
 from powline.zones import BY_SLUG
 
 from .conftest import NOW, TOUR, raw
@@ -119,6 +120,34 @@ def test_markdown_lines_and_na(env: Path) -> None:
 
 def test_telegram_card_shows_base() -> None:
     a = _assessment(TEL8, STORM3)
-    card = briefing.telegram_text([a], date(2026, 12, 5))
+    card = briefing.telegram_text([(date(2026, 12, 5), [a])])
     assert "19G34 mph W" in card and 'Base: 8"' in card and '+3" fcst' in card  # same tour-day figure as rank
-    assert "Base:" not in briefing.telegram_text([_assessment(None, STORM3)], date(2026, 12, 5))
+    assert "Base:" not in briefing.telegram_text([(date(2026, 12, 5), [_assessment(None, STORM3)])])
+
+
+@pytest.mark.parametrize(
+    ("today", "expected"),
+    [
+        (date(2026, 12, 3), [date(2026, 12, 5), date(2026, 12, 6)]),  # Thursday
+        (date(2026, 12, 5), [date(2026, 12, 5), date(2026, 12, 6)]),  # Saturday
+        (date(2026, 12, 6), [date(2026, 12, 6)]),  # Sunday
+    ],
+)
+def test_weekend_dates(today: date, expected: list[date]) -> None:
+    assert weekend_dates(today) == expected
+
+
+async def test_sunday_caic_is_carried_forward_as_provisional() -> None:
+    db = await _synced()  # fixture ratings end 2026-12-03 23:30: nothing published for Sunday yet
+    sat, sun = assess_all(db, TOUR, NOW), assess_all(db, TOUR + timedelta(days=1), NOW)
+    assert not any(a.caic_provisional for a in sat)
+    assert all(a.caic_provisional and a.caic is not None and a.danger_label.endswith(" (est)") for a in sun)
+    assert "CAIC 2 Mod (est)" in briefing.telegram_text([(TOUR, sat), (TOUR + timedelta(days=1), sun)])
+
+
+def test_markdown_shows_local_beta_and_tactical_notes(env: Path) -> None:
+    warm = replace(STORM3, freezing_level_ft=13000)
+    md = briefing.markdown(_assessment(TEL8, warm), date(2026, 12, 5), "", Settings())
+    assert f"- Local beta: {BY_SLUG['berthoud-pass'].local_beta}" in md
+    assert "## Tactical notes\n- W wind loads all Plan A aspects (E/NE)" in md
+    assert "- Freezing level rises above Plan A" in md

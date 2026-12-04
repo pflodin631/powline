@@ -182,3 +182,17 @@ def test_outlook_table_has_no_scores_or_plans(env: Path) -> None:
     assert "Days 5-10 snow" in r.output and "Berthoud Pass" in r.output
     assert "Plan" not in r.output.replace("no scoring", "") and "Score" not in r.output
     assert respx.calls.last.request.url.params["forecast_days"] == "10"
+
+
+@respx.mock
+def test_rank_and_notify_default_to_the_weekend(env: Path) -> None:
+    mock_all()
+    assert runner.invoke(app, ["sync"]).exit_code == 0
+    r = runner.invoke(app, ["rank"], env={"COLUMNS": "240"})
+    assert r.exit_code == 0, r.output
+    sat, sun = r.output.index("Saturday 2026-12-05"), r.output.index("Sunday 2026-12-06")
+    assert sat < sun and "(est)" not in r.output[:sun] and "(est)" in r.output[sun:]
+    r = runner.invoke(app, ["rank", "--date", "2026-12-06"], env={"COLUMNS": "240"})
+    assert "Sunday 2026-12-06" in r.output and "Saturday" not in r.output
+    r = runner.invoke(app, ["notify"], env={"COLUMNS": "240"})
+    assert r.exit_code == 0 and "\nSaturday\n" in r.output and "\nSunday\n" in r.output

@@ -11,7 +11,7 @@ from . import briefing
 from .config import Settings
 from .db import DB
 from .scoring import Assessment
-from .service import NoData, Outlook, assess_all, fetch_outlook, needs_sync, next_weekday, run_sync
+from .service import NoData, Outlook, assess_all, fetch_outlook, needs_sync, next_weekday, run_sync, weekend_dates
 from .sources import now_local
 from .zones import BY_SLUG, REGIONS, Zone, select_zones
 
@@ -19,6 +19,8 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado bac
 console = Console()
 REGION = typer.Option(None, "--region", "-r", help="Region slug (see REGIONS), overrides the home radius")
 ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
+DAY = typer.Argument(None, help="Weekday name (default: the coming weekend, Saturday + Sunday)")
+DATE = typer.Option(None, "--date", help="YYYY-MM-DD, a single day (overrides DAY)")
 err = Console(stderr=True)
 
 
@@ -56,6 +58,10 @@ def _iso(value: str) -> date:
         raise typer.BadParameter("use YYYY-MM-DD") from None
 
 
+def _days(day: str | None, date_: str | None) -> list[date]:
+    return [_iso(date_)] if date_ else [_day(day)] if day else weekend_dates(now_local().date())
+
+
 def _sync(db: DB, zs: tuple[Zone, ...]) -> None:
     import asyncio
 
@@ -78,7 +84,7 @@ def sync(region: str | None = REGION, all_: bool = ALL) -> None:
         raise typer.Exit(1) from None
 
 
-def _rows(day: date, zones: tuple[Zone, ...]) -> list[Assessment]:
+def _rows(days: list[date], zones: tuple[Zone, ...]) -> list[list[Assessment]]:
     db = _db()
     if needs_sync(db, now_local(), zones):
         console.print("Cache missing or stale: syncing first...", style="dim")
@@ -87,20 +93,24 @@ def _rows(day: date, zones: tuple[Zone, ...]) -> list[Assessment]:
         except (httpx.HTTPError, ValueError) as e:
             err.print(f"[yellow]Auto-sync failed ({e}); using cached data if any.[/yellow]")
     try:
-        return assess_all(db, day, now_local(), zones)
+        return [assess_all(db, d, now_local(), zones) for d in days]
     except NoData as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
 
 
 @app.command()
-def rank(day: str = typer.Argument("saturday"), region: str | None = REGION, all_: bool = ALL) -> None:
-    """Rank all zones for a weekday."""
-    tour = _day(day)
+def rank(day: str | None = DAY, date_: str | None = DATE, region: str | None = REGION, all_: bool = ALL) -> None:
+    """Rank all zones for the weekend, a weekday or a date."""
+    days = _days(day, date_)
+    for tour, rows in zip(days, _rows(days, _zones(region, all_)), strict=True):
+        _rank_table(tour, rows)
+
+
+def _rank_table(tour: date, rows: list[Assessment]) -> None:
     t = Table(title=f"Colorado zones: {tour:%A %Y-%m-%d}")
     for col in ("Zone", "Score", "CAIC", "Base (72h SWE / depth)", "Ridge wind", "Safe aspect / band (ft)", "Plan"):
         t.add_column(col)
-    rows = _rows(tour, _zones(region, all_))
     for a in rows:
         t.add_row(
             a.zone.name + ("" if a.zone.verified else " [yellow](unverified)[/yellow]"),
@@ -128,7 +138,7 @@ def plan(
     if zone_slug not in BY_SLUG:
         raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
     tour, s = _iso(date_) if date_ else _day("saturday"), Settings()
-    a = _rows(tour, (BY_SLUG[zone_slug],))[0]
+    a = _rows([tour], (BY_SLUG[zone_slug],))[0][0]
     out = Path(s.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
@@ -141,10 +151,10 @@ def plan(
 
 
 @app.command()
-def notify(day: str = typer.Argument("saturday"), region: str | None = REGION, all_: bool = ALL) -> None:
-    """Send the briefing to Telegram (if configured)."""
-    tour = _day(day)
-    text = briefing.telegram_text(_rows(tour, _zones(region, all_)), tour)
+def notify(day: str | None = DAY, date_: str | None = DATE, region: str | None = REGION, all_: bool = ALL) -> None:
+    """Send the briefing to Telegram (if configured): the whole weekend in one message by default."""
+    days = _days(day, date_)
+    text = briefing.telegram_text(list(zip(days, _rows(days, _zones(region, all_)), strict=True)))
     try:
         sent = briefing.send_telegram(Settings(), text)
     except (httpx.HTTPStatusError, httpx.RequestError) as e:
