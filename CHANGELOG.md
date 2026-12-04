@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.3 - 2026-12-04
+
+### Fixed
+- The `plan` briefing printed two unlabeled freezing levels; it is now one line with the tour-day daytime max and
+  the current level in brackets: `17°F / 8,071 ft (now 8,005 ft, falling)`.
+- The briefing's wind lines now say which window they use: the ridge-wind line shows the tour-day mean plus the
+  window mean and max, and the loading flag reads `Window-mean wind 20 mph from SW loading …`.
+
 ## 0.6.2 - 2026-12-04
 
 ### Fixed
