@@ -23,7 +23,7 @@ from powline.zones import BY_SLUG, ZONES, select_zones
 
 from .conftest import NOW, TOUR
 from .test_cli import TG, fixed_clock, mock_all  # noqa: F401
-from .test_scoring import STORM, TEL, props
+from .test_scoring import ENE, STORM, TEL, props
 from .test_service import _synced
 
 runner = CliRunner()
@@ -73,7 +73,7 @@ def _fc(night_f: float, day_f: float, snow_in: float = 0.0, warm_from: int = 8) 
 
 
 def test_corn_window_by_aspect_and_cycle() -> None:
-    day, ene = date(2027, 4, 10), BY_SLUG["berthoud-pass"]  # Plan A E/NE
+    day, ene = date(2027, 4, 10), ENE
     assert corn_window(_fc(20, 45), day, ene) == "E ~09:00–11:30"
     south = replace(ene, plan_a=replace(ene.plan_a, aspects=("S", "SW", "W", "N")))
     assert corn_window(_fc(20, 45), day, south) == "S ~10:30–13:00; SW/W ~12:00–14:30"

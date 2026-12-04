@@ -16,6 +16,7 @@ from powline.service import assess_all, run_sync, weekend_dates
 from powline.zones import BY_SLUG
 
 from .conftest import NOW, TOUR, raw
+from .test_scoring import ENE
 
 
 @respx.mock
@@ -83,7 +84,7 @@ async def test_station_cache_invalidated_when_zone_moves_or_legacy_row() -> None
 
 
 def _assessment(tel: Tel | None, storm: Storm, lvl: int = 2) -> Assessment:
-    return assess(BY_SLUG["berthoud-pass"], CaicProps(danger_level=lvl), tel, storm)
+    return assess(ENE, CaicProps(danger_level=lvl), tel, storm)
 
 
 TEL8 = Tel((0.4, 0.4, 0.4), (0.0, 0.0, 0.0), None, date(2026, 1, 3), 8.0, 2.0)
