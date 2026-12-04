@@ -1,12 +1,27 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-04
+
+### Added
+- SNOTEL base depth in `rank`, the `plan` briefing and Telegram cards, with an early-season thin-base score
+  penalty (up to -10 below a 24" base) and a thin-base flag.
+- Tour-day forecast snowfall (`+N" fcst`), tour-day peak gust (`19G34 mph`), daytime high and freezing level.
 
 ### Changed
 - `Zone` now has only `plan_a` and `plan_b` (no `trailhead`/`decision`); Plan A is the zone point for radius
   filtering, CAIC matching, SNOTEL lookup and weather. `.gpx` exports two waypoints and the check-in SMS names the
   active plan with its GPS.
 - All 7 Front Range zones are CalTopo-verified with refreshed USGS EPQS elevations.
+- README: a full guide to reading `rank` output (every column, the score formula, which time window each value
+  covers, and what the tool does not know).
+
+### Fixed
+- SNOTEL 24/48/72h deltas are computed per field, so a depth-only latest day no longer blanks the SWE deltas.
+- A SNOTEL sensor more than a day behind the station's newest reading is treated as dead (no deltas, no base),
+  and new-snow density is skipped when the SWE and depth windows are offset.
+- The SNOTEL station cache is invalidated when a zone's coordinates change.
+- Tour-day wind uses the 06:00-16:00 window consistently in `rank`, `plan` and Telegram; a tour day beyond the
+  forecast no longer breaks the wind display.
 
 ## 0.2.0 - 2026-12-03
 
