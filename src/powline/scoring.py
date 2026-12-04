@@ -116,7 +116,7 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sp
         flags.append("Every Plan A aspect is wind-loaded under active slab risk: Plan A suppressed")
     swe72 = tel.swe[2] if tel and tel.swe[2] is not None else None
     depth72 = tel.depth[2] if tel and tel.depth[2] is not None else None
-    new_in = max(depth72 or 0.0, storm.trailing72_in) + storm.forward48_in
+    new_in = max(depth72 or 0.0, storm.trailing72_in) + storm.forward_in
     swe_in = swe72 if swe72 is not None else 0.1 * new_in
 
     pts = 35 * min(1.0, new_in / 12)

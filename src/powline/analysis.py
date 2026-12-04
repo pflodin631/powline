@@ -82,7 +82,7 @@ def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
 @dataclass(frozen=True)
 class Storm:
     trailing72_in: float
-    forward48_in: float
+    forward_in: float  # snowfall from now to min(now + 48h, tour-day 16:00); hours in forward_h
     freezing_ft: float | None
     freezing_trend: str  # rising / falling / steady
     temp_f: float | None  # mean over the storm-to-tour window
@@ -95,7 +95,7 @@ class Storm:
     day_wind_mph: float | None = None  # tour-day 06-16h mean 80 m wind
     max_temp_f: float | None = None  # tour-day daytime high
     freezing_level_ft: float | None = None  # tour-day daytime max
-    forward_h: int = 48  # hours forward48_in covers: the window stops at tour-day 16:00
+    forward_h: int = 48  # hours forward_in covers
 
 
 def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
@@ -148,7 +148,7 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
     fl_now = fin(h.freezing_level_height[i] for i in past[-1:]) if past else []
     return Storm(
         trailing72_in=snow(past),
-        forward48_in=snow(fwd),
+        forward_in=snow(fwd),
         freezing_ft=round(fl_now[0] * to_ft) if fl_now else None,
         freezing_trend=trend,
         temp_f=None if temp is None else round(temp, 1),
