@@ -196,9 +196,9 @@ def test_rank_and_notify_default_to_the_weekend(env: Path) -> None:
 
 def test_date_accepts_slashes(env: Path) -> None:  # env pins today to 2026-12-03
     assert cli._iso("12/05") == cli._iso("12/05/2026") == cli._iso("2026-12-05") == date(2026, 12, 5)
-    assert cli._iso("01/03") == date(2027, 1, 3)  # nearest year: next January
+    assert cli._iso("01/03") == cli._iso("01-03") == date(2027, 1, 3)  # nearest year: next January
     assert cli._iso("11/20") == date(2026, 11, 20)  # recent past stays this year (log)
     assert cli._iso("02/29") == date(2028, 2, 29)  # nearest leap year
-    for bad in ("12/05/26", "13/01", "12", "12/05/2026/1", "x/y"):
+    for bad in ("12/05/26", "13/01", "12", "12/05/2026/1", "x/y", "13-01", "12-"):
         with pytest.raises(typer.BadParameter):
             cli._iso(bad)

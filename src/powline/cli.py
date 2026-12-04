@@ -38,7 +38,7 @@ console = Console()
 REGION = typer.Option(None, "--region", "-r", help="Region slug, overrides the home radius")
 ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
 DAY = typer.Argument(None, help="Weekday name (default: the coming weekend, Saturday + Sunday)")
-DATE = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD, a single day (overrides DAY)")
+DATE = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD, a single day (overrides DAY)")
 GATES = typer.Option(False, "--gates", help="Include resort boundary gate zones (excluded by default)")
 err = Console(stderr=True)
 
@@ -87,7 +87,9 @@ def _day(day: str) -> date:
 
 
 def _iso(value: str) -> date:
-    """YYYY-MM-DD, MM/DD/YYYY, or MM/DD (the year that puts it nearest today, so 01/03 in December is next January)."""
+    """YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (the year that puts it nearest today, so 01/03 in December is next January)."""
+    if value.count("-") == 1:  # MM-DD; YYYY-MM-DD has two dashes
+        value = value.replace("-", "/")
     try:
         if "/" not in value:
             return date.fromisoformat(value)
@@ -99,7 +101,7 @@ def _iso(value: str) -> date:
         today = now_local().date()
         return min((x for k in range(-4, 5) if (x := _ymd(today.year + k, m, d))), key=lambda x: abs(x - today))
     except ValueError:
-        raise typer.BadParameter("use YYYY-MM-DD, MM/DD/YYYY or MM/DD") from None
+        raise typer.BadParameter("use YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD") from None
 
 
 def _ymd(y: int, m: int, d: int) -> date | None:
@@ -185,7 +187,7 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
 @app.command()
 def plan(
     zone_slug: str,
-    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD (default: coming Saturday)"),
+    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (default: coming Saturday)"),
     partner: str = typer.Option("", "--partner", help="Touring partner's name (optional)"),
 ) -> None:
     """Write the Markdown briefing (.md) and GPX waypoints for a zone."""
@@ -303,7 +305,7 @@ def _n(x: object, f: str = "{:.0f}") -> str:
 def log(
     zone_slug: str | None = typer.Argument(None, help="Zone slug (omit with --list)"),
     quality: int | None = typer.Option(None, "--quality", min=1, max=10, help="Actual snow quality 1-10"),
-    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD (default: today)"),
+    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (default: today)"),
     plan_: str = typer.Option("A", "--plan", help="A, B, INBOUNDS or RECON"),
     notes: str = typer.Option("", "--notes"),
     list_: bool = typer.Option(False, "--list", help="Compare logged quality with predicted scores"),
@@ -362,7 +364,7 @@ def log(
 def trip(
     days: int = typer.Option(3, "--days", min=1, max=7, help="Days in the window (forecast covers 7)"),
     start: str | None = typer.Option(
-        None, "--start", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD (default: the coming Friday)"
+        None, "--start", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (default: the coming Friday)"
     ),
     gates: bool = GATES,
 ) -> None:
