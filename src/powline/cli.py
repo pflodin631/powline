@@ -24,7 +24,7 @@ from .service import (
     watch_triggers,
     weekend_dates,
 )
-from .sources import now_local
+from .sources import FORECAST_DAYS, now_local
 from .zones import BY_SLUG, REGIONS, ZONES, Zone, select_zones
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry snowboard briefings.")
@@ -322,7 +322,7 @@ def trip(
 
     today = now_local().date()
     first = _iso(start) if start else trip_start(today)
-    last_fc = today + timedelta(days=6)  # Open-Meteo forecast_days=7
+    last_fc = today + timedelta(days=FORECAST_DAYS - 1)
     asked = [first + timedelta(days=i) for i in range(days)]
     window = [d for d in asked if today <= d <= last_fc]
     if not window:
