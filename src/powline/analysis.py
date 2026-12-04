@@ -95,6 +95,7 @@ class Storm:
     day_wind_mph: float | None = None  # tour-day 06-16h mean 80 m wind
     max_temp_f: float | None = None  # tour-day daytime high
     freezing_level_ft: float | None = None  # tour-day daytime max
+    forward_h: int = 48  # hours forward48_in covers: the window stops at tour-day 16:00
 
 
 def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
@@ -158,6 +159,7 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
         forecast_snow_in=snow(day) if day else None,
         day_peak_mph=peak,
         day_wind_mph=mean(day_ws),
+        forward_h=len(fwd),
         max_temp_f=None if tmax is None else round(tmax),
         freezing_level_ft=None if flmax is None else round(flmax * to_ft),
     )

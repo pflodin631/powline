@@ -152,7 +152,7 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
             briefing.wind_text(a) + (" [red]SLAB[/red]" if a.storm.slab_risk else ""),
             "-"
             if not a.safe_aspects
-            else f"{'/'.join(a.safe_aspects)} {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
+            else f"{briefing.safe_text(a)} {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
             a.line_label,
         )
     console.print(t)

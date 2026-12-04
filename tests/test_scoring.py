@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import pytest
 
+from powline import briefing
 from powline.analysis import Storm, Tel
 from powline.models import CaicProps
 from powline.scoring import NO_TOUR, NO_TOUR_FLAG, assess
@@ -69,14 +70,16 @@ def test_all_aspects_loaded_below_slab_risk_is_flagged() -> None:
     mild = Storm(2.0, 0.0, 8000, "steady", 20.0, 16.0, 270, 20.0, False)
     a = assess(ENE, props(2), TEL, mild)
     assert a.plan == "A" and any("no unloaded option" in f for f in a.alerts)  # printed under the rank table
+    assert briefing.aspects_text(a).startswith("none unloaded (E/NE); band")
 
 
 @pytest.mark.parametrize("level", [4, 5])
 def test_high_and_extreme_mean_no_tour(level: int) -> None:
     a = assess(BY_SLUG["hidden-valley"], props(level), TEL, STORM)
     assert a.plan == "NONE" and a.line_label == NO_TOUR and a.safe_aspects == ()
-    assert NO_TOUR_FLAG in a.alerts
-    assert assess(BY_SLUG["hidden-valley"], props(3), TEL, STORM).plan == "B"
+    assert NO_TOUR_FLAG in a.alerts and "- Plan B (not recommended):" in briefing.summary(a, TOUR)
+    b = assess(BY_SLUG["hidden-valley"], props(3), TEL, STORM)
+    assert b.plan == "B" and "- Plan B (recommended):" in briefing.summary(b, TOUR)
 
 
 def test_band_and_sms_use_plan_coordinates() -> None:

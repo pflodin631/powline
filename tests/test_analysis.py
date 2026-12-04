@@ -73,6 +73,7 @@ def test_storm_summary_on_recorded_forecast() -> None:
     fc = Forecast.model_validate_json(raw("open_meteo.json"))
     s = storm_summary(fc, NOW, TOUR)
     assert s.trailing72_in == 4.8 and s.forward48_in == 0.7
+    assert s.forward_h == 48 and storm_summary(fc, NOW + timedelta(hours=24), TOUR).forward_h == 28  # Fri noon-Sat 16h
     assert compass(s.wind_from_deg) == "W" and s.max_wind_mph > 25
 
 

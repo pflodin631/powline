@@ -7,9 +7,9 @@ from datetime import date, datetime, timedelta
 import gpxpy.gpx
 import httpx
 
-from .analysis import compass
+from .analysis import Storm, compass
 from .config import Settings
-from .scoring import INBOUNDS, Assessment
+from .scoring import INBOUNDS, NO_UNLOADED, Assessment
 from .zones import M_TO_FT, Spot
 
 OVERDUE_BUFFER = timedelta(hours=2)  # alarm = turnaround + buffer to get down and drive out
@@ -36,6 +36,11 @@ def wind_text(a: Assessment) -> str:
     return f"{round(w)}{f'G{round(p)}' if p - w >= 10 else ''} mph {compass(s.wind_from_deg)}"
 
 
+def ahead_text(w: Storm) -> str:
+    """Forward snowfall with the hours it really covers, e.g. '0.3" next 26h (to tour-day 16:00)'."""
+    return f'{w.forward48_in:.1f}" next {w.forward_h}h' + (" (to tour-day 16:00)" if w.forward_h < 48 else "")
+
+
 def fcst_text(a: Assessment) -> str:
     f = a.forecast_snow_in
     return f'+{f:.0f}" fcst' if f is not None and f >= 0.5 else ""
@@ -57,12 +62,18 @@ def _spot(label: str, s: Spot) -> str:
     return f"- **{label}:** {_spot_text(s)}"
 
 
+def safe_text(a: Assessment) -> str:
+    """Safe aspects, or the loaded ones flagged as such when nothing is unloaded."""
+    joined = "/".join(a.safe_aspects)
+    return f"none unloaded ({joined})" if NO_UNLOADED in a.flags else joined
+
+
 def aspects_text(a: Assessment) -> str:
     if a.plan == "NONE":
         return "none (no tour recommended)"
     if a.plan == "INBOUNDS":
         return "none outside the ropes"
-    return f"{'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft"
+    return f"{safe_text(a)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft"
 
 
 def summary(a: Assessment, tour: date) -> str:
@@ -72,14 +83,14 @@ def summary(a: Assessment, tour: date) -> str:
     base = "n/a" if a.base_depth_in is None else f'{a.base_depth_in:.0f}"'
     fcst = "n/a" if a.forecast_snow_in is None else f'{a.forecast_snow_in:.1f}"'
     high = "n/a" if a.max_temp_f is None else f"{a.max_temp_f:.0f}°F"
-    spots = [("Plan A" + (" (suppressed)" if a.plan != "A" else ""), z.plan_a), ("Plan B", z.plan_b)]
+    b_note = " (recommended)" if a.plan == "B" else " (not recommended)" if a.plan == "NONE" else ""
+    spots = [("Plan A" + (" (suppressed)" if a.plan != "A" else ""), z.plan_a), ("Plan B" + b_note, z.plan_b)]
     return "\n".join(
         [
             f"{z.name}, {tour:%A %b} {tour.day}: score {a.score:.0f}/100, {a.line_label}",
             "",
             f"- Avalanche danger: {a.danger_label}{est}",
-            f'- Snow: base {base}. {w.trailing72_in:.1f}" past 72h, {fcst} forecast for the tour day, '
-            f'{w.forward48_in:.1f}" next 48h',
+            f'- Snow: base {base}. {w.trailing72_in:.1f}" past 72h, {fcst} forecast for the tour day, ' + ahead_text(w),
             f"- Wind and temperature: ridge wind {wind_text(a)} on the day "
             f"(window mean {w.wind_mph:.0f}, max {w.max_wind_mph:.0f}). High {high}.",
             *[f"- {label}: {_spot_text(sp)}" for label, sp in spots if sp is not None],
@@ -96,7 +107,7 @@ def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
         a.line_label
         if spot is None or a.plan in ("NONE", "INBOUNDS")
         else f"Plan {a.plan} - {spot.name} at {spot.lat:.5f}, {spot.lon:.5f}, up to {ft(spot.elev_m):,} ft, "
-        f"aspects {'/'.join(a.safe_aspects)}, turnaround {z.turnaround}."
+        f"aspects {safe_text(a)}, turnaround {z.turnaround}."
     )
     contact = " ".join(x for x in (s.emergency_contact_name, s.emergency_contact_phone) if x)
     return (
@@ -141,7 +152,7 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             "- Base depth: "
             + ("n/a" if a.base_depth_in is None else f'{a.base_depth_in:.0f}"')
             + ("" if t is None or t.base_swe_in is None else f' ({t.base_swe_in:.1f}" SWE)'),
-            f'- Snowfall: {w.trailing72_in:.1f}" past 72h, {w.forward48_in:.1f}" next 48h',
+            f'- Snowfall: {w.trailing72_in:.1f}" past 72h, {ahead_text(w)}',
             "- 24h forecast snow (tour day): "
             + ("n/a" if a.forecast_snow_in is None else f'{a.forecast_snow_in:.1f}"'),
             f"- Peak wind (tour day): {'n/a' if a.day_peak_mph is None else f'{a.day_peak_mph:.0f} mph'}",
