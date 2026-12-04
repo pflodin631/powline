@@ -12,6 +12,7 @@ EXPIRED = "CAIC rating expired"
 STALE_FORECAST = "Forecast >12h old — run sync"
 STALE_SNOTEL = "SNOTEL telemetry stale (>48h)"
 NO_TOUR = "NO TOUR — High/Extreme danger (avoid avalanche terrain)"
+INBOUNDS = "Stay inbounds"
 NO_TOUR_FLAG = "High/Extreme: avoid avalanche terrain, consider not going"
 NO_UNLOADED = "Every Plan A aspect is wind-loaded: no unloaded option, assess slabs carefully"
 ALERTS = {EXPIRED, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG, NO_UNLOADED}  # flags that must be shown prominently
@@ -32,11 +33,12 @@ class Assessment:
     tel: Tel | None
     storm: Storm
     score: float
-    plan: str  # "A", "B" or "NONE" (no tour)
+    plan: str  # "A", "B", "INBOUNDS" (gate zone, stay in the resort) or "NONE" (no tour)
     safe_aspects: tuple[str, ...]
     band_m: tuple[int, int]
     flags: list[str] = field(default_factory=list)
     caic_provisional: bool = False  # Sunday rating carried forward from the latest published one
+    corn_window: str | None = None  # spring freeze-thaw softening window (corn.py), None = no corn cycle
 
     @property
     def base_depth_in(self) -> float | None:
@@ -82,11 +84,13 @@ class Assessment:
         fl, tmax = self.freezing_level_ft, self.max_temp_f
         if (fl is not None and fl > spot.elev_m * M_TO_FT) or (tmax is not None and tmax >= 34.0):
             notes.append("Freezing level rises above Plan A — tour early before solar aspects crust over.")
+        if self.plan == "A" and self.corn_window:  # suppressed terrain never gets a "go" cue
+            notes.append(f"Optimal corn window: {self.corn_window}")
         return tuple(notes)
 
     @property
     def line_label(self) -> str:
-        return {"A": "Plan A (steep)", "B": "Plan B (<30° trees)"}.get(self.plan, NO_TOUR)
+        return {"A": "Plan A (steep)", "B": "Plan B (<30° trees)", "INBOUNDS": INBOUNDS}.get(self.plan, NO_TOUR)
 
     @property
     def alerts(self) -> list[str]:
@@ -126,20 +130,26 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
     if penalty := thin_base_penalty(base):
         pts -= penalty
         flags.append(f'Thin base ({base:.0f}"): early-season coverage penalty -{penalty}')
-    if suppress_a:  # danger penalty, halved when Plan B is sheltered trees
+    if suppress_a and zone.gate:  # patrolled terrain stays open: small flat penalty
+        pts -= 4
+    elif suppress_a:  # danger penalty, halved when Plan B is sheltered trees
         pts -= 8 * ((lvl if lvl > 2 else 3) - 2) * (0.5 if zone.sheltered_b else 1.0)
 
-    if lvl >= 4:
+    if suppress_a and zone.gate:  # staying inside the ropes avoids avalanche terrain, even at High
+        plan, aspects, band = "INBOUNDS", tuple[str, ...](), (zone.plan_a.elev_m, zone.plan_a.elev_m)
+    elif lvl >= 4 or (suppress_a and zone.plan_b is None):
         plan, aspects, band = "NONE", tuple[str, ...](), (zone.plan_a.elev_m, zone.plan_a.elev_m)
-        flags.append(NO_TOUR_FLAG)
-    elif suppress_a:
+        if lvl >= 4:
+            flags.append(NO_TOUR_FLAG)
+    elif suppress_a and zone.plan_b is not None:
         plan, spot = "B", zone.plan_b
         aspects = spot.aspects
         band = (min(spot.elev_m, zone.treeline_m), max(spot.elev_m, zone.treeline_m))
     else:
         plan, spot = "A", zone.plan_a
         aspects = tuple(a for a in spot.aspects if a not in lee)
-        band = (min(zone.plan_b.elev_m, spot.elev_m), max(zone.plan_b.elev_m, spot.elev_m))
+        low = zone.plan_b.elev_m if zone.plan_b else zone.treeline_m
+        band = (min(low, spot.elev_m), max(low, spot.elev_m))
         if not aspects:  # loading is below slab-risk level here, but nothing is unloaded
             aspects = spot.aspects
             flags.append(NO_UNLOADED)

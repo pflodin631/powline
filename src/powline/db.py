@@ -1,4 +1,4 @@
-"""DuckDB cache: CAIC snapshots, SNOTEL daily obs, forecast runs, trip logs."""
+"""DuckDB cache: CAIC snapshots, SNOTEL daily obs, forecast runs, watch alerts, tour logs."""
 
 from collections.abc import Sequence
 from datetime import date, datetime
@@ -19,8 +19,20 @@ CREATE TABLE IF NOT EXISTS snotel_obs (triplet VARCHAR, day DATE, wteq DOUBLE, s
     PRIMARY KEY (triplet, day));
 CREATE TABLE IF NOT EXISTS forecast_runs (fetched_at TIMESTAMP, zone_slug VARCHAR, payload VARCHAR);
 CREATE TABLE IF NOT EXISTS trip_logs (logged_at TIMESTAMP, zone_slug VARCHAR, trip_date DATE, snowpack VARCHAR,
-    red_flags VARCHAR, stance VARCHAR, line_quality INTEGER);
+    red_flags VARCHAR, stance VARCHAR, line_quality INTEGER);  -- legacy prompt-driven log, kept for its data
+CREATE TABLE IF NOT EXISTS watch_alerts (alert_date DATE, zone_slug VARCHAR, trigger_type VARCHAR, sent_at TIMESTAMP,
+    PRIMARY KEY (alert_date, zone_slug, trigger_type));
+CREATE SEQUENCE IF NOT EXISTS tour_logs_id;
+CREATE TABLE IF NOT EXISTS tour_logs (id INTEGER PRIMARY KEY DEFAULT nextval('tour_logs_id'), logged_at TIMESTAMP,
+    tour_date DATE, zone_slug VARCHAR, plan_ridden VARCHAR, snow_quality INTEGER, notes VARCHAR,
+    predicted_score DOUBLE, caic_level INTEGER, base_depth_in DOUBLE, swe_72h_in DOUBLE, day_wind_mph DOUBLE,
+    forecast_snow_in DOUBLE);
 """
+
+TOUR_LOG_COLS = (
+    "logged_at", "tour_date", "zone_slug", "plan_ridden", "snow_quality", "notes", "predicted_score", "caic_level",
+    "base_depth_in", "swe_72h_in", "day_wind_mph", "forecast_snow_in",
+)  # fmt: skip
 
 
 class DB:
@@ -34,8 +46,12 @@ class DB:
         body = "[" + ",".join(f.model_dump_json() for f in features) + "]"
         self.con.execute("INSERT INTO caic_snapshot VALUES (?, ?)", [at, body])
 
-    def load_caic(self) -> list[CaicFeature]:
-        row = self.con.execute("SELECT features FROM caic_snapshot ORDER BY fetched_at DESC LIMIT 1").fetchone()
+    def load_caic(self, hours_back: int = 0) -> list[CaicFeature]:
+        """Latest snapshot, or the latest one at least hours_back older than it (~one CAIC issuance for 20)."""
+        q = """SELECT features FROM caic_snapshot
+            WHERE fetched_at <= (SELECT max(fetched_at) FROM caic_snapshot) - to_hours(?)
+            ORDER BY fetched_at DESC LIMIT 1"""
+        row = self.con.execute(q, [hours_back]).fetchone()
         if not row:
             return []
         return TypeAdapter(list[CaicFeature]).validate_json(str(row[0]))
@@ -80,8 +96,20 @@ class DB:
         ).fetchone()
         return (Forecast.model_validate_json(str(row[0])), row[1]) if row else None
 
-    def save_log(self, zone_slug: str, trip: date, snowpack: str, red_flags: str, stance: str, quality: int) -> None:
-        self.con.execute(
-            "INSERT INTO trip_logs VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [datetime.now(), zone_slug, trip, snowpack, red_flags, stance, quality],
-        )
+    def alert_sent(self, day: date, zone_slug: str, trigger: str) -> bool:
+        q = "SELECT 1 FROM watch_alerts WHERE alert_date = ? AND zone_slug = ? AND trigger_type = ?"
+        return self.con.execute(q, [day, zone_slug, trigger]).fetchone() is not None
+
+    def record_alert(self, day: date, zone_slug: str, trigger: str, at: datetime) -> None:
+        self.con.execute("INSERT OR IGNORE INTO watch_alerts VALUES (?, ?, ?, ?)", [day, zone_slug, trigger, at])
+
+    def save_tour_log(self, row: dict[str, object]) -> None:
+        """row keys: TOUR_LOG_COLS (missing telemetry as None)."""
+        cols = ", ".join(TOUR_LOG_COLS)
+        q = f"INSERT INTO tour_logs ({cols}) VALUES ({', '.join('?' * len(TOUR_LOG_COLS))})"
+        self.con.execute(q, [row.get(c) for c in TOUR_LOG_COLS])
+
+    def tour_logs(self) -> list[dict[str, object]]:
+        cols = ("id", *TOUR_LOG_COLS)
+        rows = self.con.execute(f"SELECT {', '.join(cols)} FROM tour_logs ORDER BY tour_date, id").fetchall()
+        return [dict(zip(cols, r, strict=True)) for r in rows]
