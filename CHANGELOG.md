@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1 - 2026-12-04
+
+### Added
+- `SPORT=splitboard`: long flat exits cost 1 terrain point per mile, between `snowboard` (2) and `ski` (0.5).
+
+### Changed
+- Sport-neutral wording: "descent aspects" and "descent quality" instead of "riding", and "stay on patrolled
+  terrain" in the inbounds fallback.
+
 ## 0.6.0 - 2026-12-04
 
 ### Added
