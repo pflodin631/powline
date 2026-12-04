@@ -72,3 +72,17 @@ def test_high_and_extreme_mean_no_tour(level: int) -> None:
     assert a.plan == "NONE" and a.line_label == NO_TOUR and a.safe_aspects == ()
     assert NO_TOUR_FLAG in a.alerts
     assert assess(BY_SLUG["hidden-valley"], props(3), TEL, STORM).plan == "B"
+
+
+def test_band_and_sms_use_plan_coordinates() -> None:
+    from powline.briefing import checkin_sms
+    from powline.config import Settings
+
+    z = BY_SLUG["loveland-pass"]
+    a, b = assess(z, props(2), TEL, STORM), assess(z, props(3), TEL, STORM)
+    assert (a.plan, b.plan) == ("A", "B")
+    assert a.band_m == (z.plan_b.elev_m, z.plan_a.elev_m)
+    assert b.band_m == (z.plan_b.elev_m, z.treeline_m)
+    s = Settings(_env_file=None)  # type: ignore[call-arg]
+    for x, spot in ((a, z.plan_a), (b, z.plan_b)):
+        assert f"{spot.lat:.5f}, {spot.lon:.5f}" in checkin_sms(x, TOUR, "", s)
