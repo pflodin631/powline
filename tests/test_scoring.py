@@ -55,7 +55,7 @@ def test_snow_and_cold_raise_score() -> None:
 
 
 def test_band_is_never_inverted() -> None:
-    # Berthoud's Plan B trees sit below the summit-lot trailhead
+    # Plan B sits below Plan A and treeline
     a = assess(BY_SLUG["berthoud-pass"], props(3), TEL, STORM)
     assert a.band_m[0] <= a.band_m[1]
 

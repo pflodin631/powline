@@ -7,7 +7,7 @@ a briefing + GPX.
 
 **It is a planning aid, not an avalanche forecast.** Always read the full CAIC forecast, and verify the seed
 coordinates, slope bands and elevations in `src/powline/zones.py` on CalTopo/Garmin Explore before relying on them.
-Only `berthoud-pass` is marked `verified=True`; `powline plan` warns for every other zone.
+The 7 Front Range zones are `verified=True` (Plan A/Plan B checked on CalTopo); `powline plan` warns for every other zone.
 
 ## Quick start
 
@@ -36,7 +36,7 @@ EMERGENCY_CONTACT_PHONE=
 VEHICLE_INFO=Green Subaru Outback CO ABC123   # example; goes in the check-in text
 HOME_LAT=39.7555        # default: Golden, CO
 HOME_LON=-105.2211
-MAX_RADIUS_MI=110       # zones whose trailhead is farther than this are skipped
+MAX_RADIUS_MI=110       # zones whose Plan A is farther than this are skipped
 DEFAULT_REGION=         # optional: front-range, vail-summit, sawatch, aspen, gunnison, san-juans
 DB_PATH=data/powline.duckdb
 OUTPUT_DIR=output
@@ -79,7 +79,7 @@ Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Ra
 
 ## How it decides
 
-- CAIC zones are never hardcoded: each zone's trailhead is matched by point-in-polygon against the polygons
+- CAIC zones are never hardcoded: each zone's Plan A point is matched by point-in-polygon against the polygons
   CAIC is publishing now.
 - Score (0-100): new snow 35, SWE 10, wind loading onto the zone's aspects 15, cold snow 15, fall-line/flat-exit 25,
   minus a penalty when Plan A is suppressed (halved if Plan B is sheltered trees).

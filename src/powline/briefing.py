@@ -61,13 +61,12 @@ def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     route = (
         NO_TOUR
         if a.plan == "NONE"
-        else f"Plan {a.plan} - {spot.name}, up to {ft(spot.elev_m):,} ft, "
+        else f"Plan {a.plan} - {spot.name} at {spot.lat:.5f}, {spot.lon:.5f}, up to {ft(spot.elev_m):,} ft, "
         f"aspects {'/'.join(a.safe_aspects)}, turnaround {z.turnaround}."
     )
     contact = " ".join(x for x in (s.emergency_contact_name, s.emergency_contact_phone) if x)
     return (
         f"Powline check-in: {f'{partner} and I are' if partner else 'I am'} touring {z.name} on {tour:%a %b %d}.\n"
-        f"Trailhead GPS: {z.trailhead.lat:.5f}, {z.trailhead.lon:.5f}\n"
         f"Route: {route}\n"
         f"Vehicle: {s.vehicle_info or 'n/a'}\n"
         f"HARD OVERDUE ALARM: {overdue_at(a, tour):%a %Y-%m-%d %H:%M} MT. "
@@ -115,7 +114,6 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             _spot("Plan A (steep, ≥30°)", z.plan_a) + (" **SUPPRESSED**" if a.plan != "A" else ""),
             _spot("Plan B (<30° gladed)", z.plan_b)
             + (" **RECOMMENDED**" if a.plan == "B" else " **NOT RECOMMENDED**" if a.plan == "NONE" else ""),
-            _spot("Decision point", z.decision),
             "- Safe aspects: none (no tour recommended)"
             if a.plan == "NONE"
             else f"- Safe aspects: {'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft",
@@ -147,8 +145,6 @@ def gpx(a: Assessment, tour: date) -> str:
     g = gpxpy.gpx.GPX()
     g.name = f"{tour} {z.name}"
     for label, sp in (
-        ("Trailhead", z.trailhead),
-        ("Decision", z.decision),
         ("Plan A", z.plan_a),
         ("Plan B", z.plan_b),
     ):

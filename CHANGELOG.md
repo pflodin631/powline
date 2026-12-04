@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `Zone` now has only `plan_a` and `plan_b` (no `trailhead`/`decision`); Plan A is the zone point for radius
+  filtering, CAIC matching, SNOTEL lookup and weather. `.gpx` exports two waypoints and the check-in SMS names the
+  active plan with its GPS.
+- All 7 Front Range zones are CalTopo-verified with refreshed USGS EPQS elevations.
+
 ## 0.2.0 - 2026-12-03
 
 ### Added

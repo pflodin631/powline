@@ -26,6 +26,7 @@ def test_catalog_is_unique_and_only_front_range_is_verified() -> None:
     assert len({z.slug for z in ZONES if z.verified}) == 7
     assert set(REGIONS) == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
     assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora east bowls"
+    assert not {"trailhead", "decision"} & set(Zone.__dataclass_fields__)
 
 
 def test_home_radius_region_and_all() -> None:

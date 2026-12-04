@@ -16,7 +16,7 @@ def test_every_zone_matches_a_live_polygon() -> None:
         if f["properties"]["center_id"] == "CAIC"
     ]
     for z in ZONES:
-        hit = match_caic(feats, z.trailhead.lon, z.trailhead.lat)
+        hit = match_caic(feats, z.plan_a.lon, z.plan_a.lat)
         assert hit is not None, z.slug
     assert match_caic(feats, -80.0, 25.0) is None
 

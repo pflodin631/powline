@@ -33,7 +33,7 @@ async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequ
     if new:  # resolve each zone's station once; "none nearby" is cached too
         stations = await fetch_stations(client)
         for z in new:
-            st = nearest_station(stations, z.trailhead.lat, z.trailhead.lon)
+            st = nearest_station(stations, z.plan_a.lat, z.plan_a.lon)
             db.save_station(z.slug, st)
             if st is None:
                 log.append(f"SNOTEL: no station near {z.name}")
@@ -60,7 +60,7 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
         if cached is None:
             continue
         fc, fetched = cached
-        hit = match_caic(features, z.trailhead.lon, z.trailhead.lat)
+        hit = match_caic(features, z.plan_a.lon, z.plan_a.lat)
         st = db.station_for(z.slug)
         tel = snotel_summary(db.load_obs(st[0])) if st else None
         props = hit.properties if hit else None
