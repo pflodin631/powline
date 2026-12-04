@@ -29,7 +29,7 @@ def test_catalog_is_unique_and_every_zone_is_verified() -> None:
     assert all(z.plan_b is None and z.resort_pass for z in ZONES if z.gate)
     assert {z.slug for z in ZONES if not z.gate and z.plan_b is None} == {"molas-pass"}  # steep-only pass
     assert set(REGIONS) == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
-    assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora east bowls"
+    assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora N bowls"
     assert not {"trailhead", "decision"} & set(Zone.__dataclass_fields__)
 
 
