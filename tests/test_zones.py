@@ -10,14 +10,14 @@ from powline.cli import app
 from powline.db import DB
 from powline.scoring import STALE_FORECAST
 from powline.service import assess_all
-from powline.zones import BY_SLUG, REGIONS, ZONES, Zone, select_zones
+from powline.zones import BY_SLUG, REGIONS, ZONES, Zone, nearest_region, select_zones
 
 from .conftest import NOW, TOUR
 from .test_cli import fixed_clock, mock_all  # noqa: F401
 
 runner = CliRunner()
-GOLDEN = (39.7555, -105.2211)
-PARTIAL = {z.slug for z in select_zones(*GOLDEN, 110.0)}
+HOME = (39.74, -104.99)  # Denver
+PARTIAL = {z.slug for z in select_zones(*HOME, 110.0)}
 
 
 GATES = {"loveland-gate", "a-basin-gate", "winter-park-gate", "vail-gate"}
@@ -36,21 +36,24 @@ def test_catalog_is_unique_and_only_front_range_and_gates_are_verified() -> None
 
 
 def test_home_radius_region_and_all() -> None:
-    near = {z.slug for z in select_zones(*GOLDEN, 110.0)}
+    near = {z.slug for z in select_zones(*HOME, 110.0)}
     assert {"berthoud-pass", "butler-gulch", "vail-pass"} <= near and "wolf-creek-pass" not in near
-    assert {z.slug for z in select_zones(*GOLDEN, 110.0, region="san-juans")} == {
+    assert {z.slug for z in select_zones(*HOME, 110.0, region="san-juans")} == {
         "red-mountain-pass", "molas-pass", "wolf-creek-pass"
     }  # fmt: skip
-    assert len(select_zones(*GOLDEN, 1.0, everything=True)) == 18
-    assert len(select_zones(*GOLDEN, 1.0, everything=True, gates=True)) == 22
-    assert select_zones(*GOLDEN, 1.0) == ()
+    assert len(select_zones(*HOME, 1.0, everything=True)) == 18
+    assert len(select_zones(*HOME, 1.0, everything=True, gates=True)) == 22
+    assert select_zones(*HOME, 1.0) == ()
+    assert len(select_zones(None, None, 1.0)) == 18  # no home: every tour zone
+    assert nearest_region(*HOME) == "front-range" and nearest_region(37.27, -107.88) == "san-juans"
+    assert nearest_region(None, None) is None
 
 
 def test_gates_are_excluded_unless_asked() -> None:
-    assert not GATES & {z.slug for z in select_zones(*GOLDEN, 110.0)}
-    assert not GATES & {z.slug for z in select_zones(*GOLDEN, 110.0, region="front-range")}
+    assert not GATES & {z.slug for z in select_zones(*HOME, 110.0)}
+    assert not GATES & {z.slug for z in select_zones(*HOME, 110.0, region="front-range")}
     assert {"loveland-gate", "winter-park-gate", "a-basin-gate"} <= {
-        z.slug for z in select_zones(*GOLDEN, 110.0, region="front-range", gates=True)
+        z.slug for z in select_zones(*HOME, 110.0, region="front-range", gates=True)
     }
 
 
@@ -58,7 +61,7 @@ def test_gates_are_excluded_unless_asked() -> None:
 def test_cli_filters_sync_and_rank(env: Path, fixed_clock: None) -> None:  # noqa: F811
     mock_all()
     r = runner.invoke(app, ["sync"])
-    assert f"Open-Meteo: {len(select_zones(*GOLDEN, 110.0))} zones" in r.output
+    assert f"Open-Meteo: {len(select_zones(*HOME, 110.0))} zones" in r.output
     assert runner.invoke(app, ["sync", "--all"]).exit_code == 0
     out = runner.invoke(app, ["rank", "--region", "sawatch"], env={"COLUMNS": "240"}).output
     assert "Monarch" in out and "Berthoud" not in out and "(unverified)" in out

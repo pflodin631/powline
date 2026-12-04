@@ -468,18 +468,27 @@ def haversine_mi(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 3958.8 * 2 * math.asin(math.sqrt(a))
 
 
+def nearest_region(lat: float | None, lon: float | None) -> str | None:
+    """Region of the tour zone closest to home (Plan A), or None when home is unset."""
+    if lat is None or lon is None:
+        return None
+    tours = (z for z in ZONES if not z.gate)
+    return min(tours, key=lambda z: haversine_mi(lat, lon, z.plan_a.lat, z.plan_a.lon)).region
+
+
 def select_zones(
-    lat: float,
-    lon: float,
+    lat: float | None,
+    lon: float | None,
     radius_mi: float,
     region: str | None = None,
     everything: bool = False,
     zones: Iterable[Zone] = ZONES,
     gates: bool = False,
 ) -> tuple[Zone, ...]:
-    """--all beats region beats radius from home (Plan A distance). Resort gates only with gates=True."""
+    """--all beats region beats radius from home (Plan A distance); no home means every zone.
+    Resort gates only with gates=True."""
     zones = [z for z in zones if gates or not z.gate]
-    if everything:
+    if everything or lat is None or lon is None:
         return tuple(zones)
     if region:
         return tuple(z for z in zones if z.region == region)

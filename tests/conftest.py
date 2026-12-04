@@ -22,7 +22,9 @@ def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
         monkeypatch.delenv(k.upper(), raising=False)
     monkeypatch.setenv("DB_PATH", str(tmp_path / "data" / "p.duckdb"))
     monkeypatch.setenv("OUTPUT_DIR", str(tmp_path / "out"))
-    monkeypatch.setenv("VEHICLE_INFO", "Green Subaru Outback CO ABC123")
+    monkeypatch.setenv("HOME_LAT", "39.74")  # Denver: radius tests see the Front Range set
+    monkeypatch.setenv("HOME_LON", "-104.99")
+    monkeypatch.setenv("VEHICLE_INFO", "Silver sedan, plate ABC-123")
     monkeypatch.setenv("EMERGENCY_CONTACT_NAME", "Sam")
     monkeypatch.setenv("EMERGENCY_CONTACT_PHONE", "555-0100")
     yield tmp_path
