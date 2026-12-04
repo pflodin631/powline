@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.2 - 2026-12-04
+
+### Added
+- `powline plan` prints a readable summary in the terminal: score and plan, CAIC danger (with a recheck note when
+  the rating is estimated), snow, wind and temperature, Plan A/B pins, safe aspects, turnaround and overdue times,
+  and warnings. The `.md` briefing is unchanged.
+- `--date` (and `trip --start`) accept `MM/DD/YYYY` and `MM/DD` as well as `YYYY-MM-DD`. Without a year, the date
+  resolves to the year that puts it nearest today, so `01/03` in December means next January.
+
 ## 0.7.1 - 2026-12-04
 
 ### Fixed
