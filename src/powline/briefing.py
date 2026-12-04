@@ -127,7 +127,7 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
                 else []
             ),
             *(
-                [f"- **{INBOUNDS}:** {z.resort_pass} resort; ride patrolled terrain only"]
+                [f"- **{INBOUNDS}:** {z.resort_pass} resort; stay on patrolled terrain only"]
                 if a.plan == "INBOUNDS"
                 else []
             ),

@@ -41,7 +41,7 @@ HOME_LAT=               # optional home location, e.g. 39.74 / -104.99; unset me
 HOME_LON=
 MAX_RADIUS_MI=110       # with a home set, zones whose Plan A is farther than this are skipped
 DEFAULT_REGION=         # optional: front-range, vail-summit, sawatch, aspen, gunnison, san-juans
-SPORT=snowboard         # or ski: long flat exits cost skiers less
+SPORT=snowboard         # or ski: long flat exits cost skiers less; splitboards count as snowboard
 DB_PATH=data/powline.duckdb
 OUTPUT_DIR=output
 ```
@@ -99,18 +99,18 @@ Hoosier Pass (unverified)                         48     2 Moderate      14" bas
 Rows are sorted by **Score only**. A Considerable zone can rank above a Moderate one (Monarch above Berthoud here):
 the danger rating changes the plan and subtracts points, but it does not move a zone to the bottom.
 
-### `Score` (0-100): riding quality, not safety
+### `Score` (0-100): descent quality, not safety
 
-The score estimates how good the riding is likely to be. **A high score never means lower hazard.** The things that
+The score estimates how good the descent is likely to be. **A high score never means lower hazard.** The things that
 make snow good (fresh snow, wind-deposited snow, cold temperatures) are often the same things that build slabs.
 
 | Term | Max | How it is computed |
 | --- | --- | --- |
 | New snow | 35 | `max(SNOTEL 72h depth change, model snowfall over the past 72 h)` + model snowfall over the **next 48 h from run time**. Full points at 12". |
 | SWE | 10 | SNOTEL 72h SWE change (if missing, 10% of the new-snow figure). Full points at 1.2". |
-| Wind loading | 15 | Share of the zone's primary riding aspects that are leeward to the window-mean wind (see `Ridge wind`). **Loaded aspects add points.** |
+| Wind loading | 15 | Share of the zone's primary descent aspects that are leeward to the window-mean wind (see `Ridge wind`). **Loaded aspects add points.** |
 | Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00. Full points at ≤15 °F, zero at ≥32 °F. |
-| Terrain | 25 | `2.5 × (fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default) and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
+| Terrain | 25 | `2.5 × (fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default, also splitboard) and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
 | Thin base | −10 | Below a 24" SNOTEL base: `−0.6` per inch short, capped at −10. Means early-season rocks and stumps. |
 | Danger | −24 | Applies only when Plan A is suppressed: `−8 × (rating − 2)`, with no or expired rating counted as 3. That gives −8 at Considerable, −16 High, −24 Extreme, and −8 when wind-slab suppression happens at Low or Moderate. **Halved** when Plan B is sheltered trees. |
 
