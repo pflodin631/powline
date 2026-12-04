@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 - 2026-12-04
+
+### Fixed
+- `powline watch` exits with an error when no zone is within `MAX_RADIUS_MI` of home, instead of silently watching
+  nothing (a cron alarm that never fires). Use `--all` or raise `MAX_RADIUS_MI`.
+
 ## 0.7.0 - 2026-12-04
 
 ### Added
