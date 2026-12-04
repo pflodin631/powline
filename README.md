@@ -52,17 +52,19 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 
 ## Commands
 
+`powline <command> --help` lists every option.
+
 | Command | What it does |
 | --- | --- |
-| `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo into `data/powline.duckdb` |
+| `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo into `data/powline.duckdb`; drops CAIC and forecast snapshots older than 7 days |
 | `powline rank [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
 | `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Telegram briefing (skipped if token/chat id unset) |
-| `powline watch [--threshold-in 6.0] [--no-sync] [--gates]` | Weekend powder alarm for verified zones: Telegram only when a new trigger fires, otherwise silent |
-| `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS] [--notes "..."]` | Field log: your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
+| `powline watch [--threshold-in 6.0] [--no-sync] [--gates]` | Weekend powder alarm for every verified zone (ignores region and home radius): Telegram only when a new trigger fires, otherwise silent |
+| `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
 | `powline log --list` | Table of logged quality vs predicted score |
-| `powline trip [--days 3] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: coming Fri-Sun) |
+| `powline trip [--days 1-7] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday; days past the 7-day forecast are skipped) |
 
 Zone slugs by region:
 
@@ -110,7 +112,7 @@ make snow good (fresh snow, wind-deposited snow, cold temperatures) are often th
 | SWE | 10 | SNOTEL 72h SWE change (if missing, 10% of the new-snow figure). Full points at 1.2". |
 | Wind loading | 15 | Share of the zone's primary descent aspects that are leeward to the window-mean wind (see `Ridge wind`). **Loaded aspects add points.** |
 | Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00. Full points at ≤15 °F, zero at ≥32 °F. |
-| Terrain | 25 | `2.5 × (fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default), 1 for `splitboard` and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
+| Terrain | 25 | `2.5 × max(0, fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default), 1 for `splitboard` and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
 | Thin base | −10 | Below a 24" SNOTEL base: `−0.6` per inch short, capped at −10. Means early-season rocks and stumps. |
 | Danger | −24 | Applies only when Plan A is suppressed: `−8 × (rating − 2)`, with no or expired rating counted as 3. That gives −8 at Considerable, −16 High, −24 Extreme, and −8 when wind-slab suppression happens at Low or Moderate. **Halved** when Plan B is sheltered trees. |
 
