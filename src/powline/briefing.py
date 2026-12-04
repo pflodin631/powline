@@ -54,7 +54,8 @@ def snow_text(a: Assessment) -> str:
 
 
 def _spot_text(s: Spot) -> str:
-    slope = f"{s.slope_deg[0]}-{s.slope_deg[1]}°" if s.slope_deg[1] else "n/a"
+    lo, hi = s.slope_deg
+    slope = "n/a" if not hi else f"{hi}°" if lo == hi else f"{lo}-{hi}°"  # lo == hi: one measured value (`add`)
     return f"{s.name}: {s.lat:.5f}, {s.lon:.5f}, {ft(s.elev_m):,} ft, slope {slope}"
 
 
@@ -85,6 +86,14 @@ def summary(a: Assessment, tour: date) -> str:
     high = "n/a" if a.max_temp_f is None else f"{a.max_temp_f:.0f}°F"
     b_note = " (recommended)" if a.plan == "B" else " (not recommended)" if a.plan == "NONE" else ""
     spots = [("Plan A" + (" (suppressed)" if a.plan != "A" else ""), z.plan_a), ("Plan B" + b_note, z.plan_b)]
+    terrain = (
+        [f"- Recon pin{' (not recommended)' if a.plan == 'NONE' else ''}: {_spot_text(z.plan_a)}"]
+        if z.recon
+        else [
+            *[f"- {label}: {_spot_text(sp)}" for label, sp in spots if sp is not None],
+            f"- Safe aspects: {aspects_text(a)}",
+        ]
+    )
     return "\n".join(
         [
             f"{z.name}, {tour:%A %b} {tour.day}: score {a.score:.0f}/100, {a.line_label}",
@@ -93,8 +102,7 @@ def summary(a: Assessment, tour: date) -> str:
             f'- Snow: base {base}. {w.trailing72_in:.1f}" past 72h, {fcst} forecast for the tour day, ' + ahead_text(w),
             f"- Wind and temperature: ridge wind {wind_text(a)} on the day "
             f"(window mean {w.wind_mph:.0f}, max {w.max_wind_mph:.0f}). High {high}.",
-            *[f"- {label}: {_spot_text(sp)}" for label, sp in spots if sp is not None],
-            f"- Safe aspects: {aspects_text(a)}",
+            *terrain,
             f"- Times: turnaround {z.turnaround}, overdue alarm {overdue_at(a, tour):%H:%M} MT",
             *[f"- ⚠ {f}" for f in a.flags if f not in a.alerts],
         ]
@@ -102,12 +110,13 @@ def summary(a: Assessment, tour: date) -> str:
 
 
 def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
-    z, spot = a.zone, (a.zone.plan_a if a.plan == "A" else a.zone.plan_b)
+    z, spot = a.zone, (a.zone.plan_b if a.plan == "B" else a.zone.plan_a)
+    head, aspects = ("Recon", "") if a.plan == "RECON" else (f"Plan {a.plan}", f"aspects {safe_text(a)}, ")
     route = (
         a.line_label
         if spot is None or a.plan in ("NONE", "INBOUNDS")
-        else f"Plan {a.plan} - {spot.name} at {spot.lat:.5f}, {spot.lon:.5f}, up to {ft(spot.elev_m):,} ft, "
-        f"aspects {safe_text(a)}, turnaround {z.turnaround}."
+        else f"{head} - {spot.name} at {spot.lat:.5f}, {spot.lon:.5f}, up to {ft(spot.elev_m):,} ft, "
+        f"{aspects}turnaround {z.turnaround}."
     )
     contact = " ".join(x for x in (s.emergency_contact_name, s.emergency_contact_phone) if x)
     return (
@@ -133,6 +142,7 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
         else "SNOTEL: no data"
     )
     link = f"\n- Forecast: {c.link}" if c and c.link else ""
+    no_go = " **NOT RECOMMENDED**" if a.plan == "NONE" else ""
     return b(
         [
             "---",
@@ -163,22 +173,23 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             f"mean temp {'n/a' if w.temp_f is None else f'{w.temp_f:.0f}°F'}",
             *[f"- ⚠ {f}" for f in a.flags if f not in a.alerts],
             "",
-            "## Plans",
-            _spot("Plan A (steep, ≥30°)", z.plan_a) + (" **SUPPRESSED**" if a.plan != "A" else ""),
+            *(["## Recon spot", _spot("Recon pin (<30°)", z.plan_a) + no_go] if z.recon else ["## Plans"]),
             *(
-                [
-                    _spot("Plan B (<30° gladed)", z.plan_b)
-                    + (" **RECOMMENDED**" if a.plan == "B" else " **NOT RECOMMENDED**" if a.plan == "NONE" else "")
-                ]
+                []
+                if z.recon
+                else [_spot("Plan A (steep, ≥30°)", z.plan_a) + (" **SUPPRESSED**" if a.plan != "A" else "")]
+            ),
+            *(
+                [_spot("Plan B (<30° gladed)", z.plan_b) + (" **RECOMMENDED**" if a.plan == "B" else no_go)]
                 if z.plan_b
                 else []
             ),
             *(
-                [f"- **{INBOUNDS}:** {z.resort_pass} resort; stay on patrolled terrain only"]
+                [f"- **{INBOUNDS}:** {z.resort_pass or 'the'} resort; stay on patrolled terrain only"]
                 if a.plan == "INBOUNDS"
                 else []
             ),
-            f"- Safe aspects: {aspects_text(a)}",
+            *([] if z.recon else [f"- Safe aspects: {aspects_text(a)}"]),
             f"- Turnaround: {z.turnaround} MT (hard)",
             f"- Overdue alarm: {overdue_at(a, tour):%H:%M} MT",
             *([f"- Parking: {z.parking}"] if z.parking else []),
@@ -199,7 +210,7 @@ def gpx(a: Assessment, tour: date) -> str:
     z = a.zone
     g = gpxpy.gpx.GPX()
     g.name = f"{tour} {z.name}"
-    for label, sp in (("Plan A", z.plan_a), ("Plan B", z.plan_b)):
+    for label, sp in (("Recon" if z.recon else "Plan A", z.plan_a), ("Plan B", z.plan_b)):
         if sp is None:
             continue
         g.waypoints.append(

@@ -65,6 +65,8 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 | `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
 | `powline log --list` | Table of logged quality vs predicted score |
 | `powline trip [--days 1-7] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday; days past the 7-day forecast are skipped) |
+| `powline add [--name N --plan-a LAT,LON --plan-b LAT,LON -r R --gate \| --recon --approach-mi M --flat-exit-mi M --beta "..."]` | Add your own spot (asks for what you leave out); see [Your own spots](#your-own-spots) |
+| `powline guide caltopo` | CalTopo layers, slope-shading colors and where to put Plan A, Plan B and recon pins ([docs/caltopo-guide.md](docs/caltopo-guide.md)) |
 
 Zone slugs by region:
 
@@ -80,6 +82,23 @@ Zone slugs by region:
 Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Range, Aspen), 3400 Berthoud Pass,
 3500 Hoosier Pass, 3550 Mayflower Gulch, 3400 Sawatch/Gunnison, 3500 San Juans. Molas Pass has no Plan B (steep-only):
 it is NO TOUR whenever Plan A is suppressed.
+
+## Your own spots
+
+`powline add` saves a spot to `~/.config/powline/zones.toml` (set `POWLINE_ZONES_FILE` in the environment to use
+another file). It then works in `rank`, `plan`, `notify`, `watch`, `trip` and `log` like a built-in zone, and `rank`
+tags it `(custom)`. Place the pins first: `powline guide caltopo`.
+
+- It measures each pin with USGS EPQS: elevation, plus slope and downhill aspect from points 30 m north, south,
+  east and west. That takes 30-60 s, and EPQS covers the US only.
+- It warns when Plan A measures under 28° or over 45°, when Plan B measures 30° or more, and when Plan B sits at or
+  above the region's treeline. In a terminal it asks before saving a spot with warnings; from a script it saves.
+- It prints the nearest SNOTEL station. `sync` picks that station itself, so nothing about it is stored.
+- Defaults you can change in `zones.toml`: `fall_line = 6` (the catalog median; it drives the Terrain score),
+  `turnaround = "12:30"`, the region's most common `treeline_m`, and `verified = true`.
+- `--recon` saves one pin under 30° for conditions only. It is scored like any zone, but its plan is
+  `Recon (<30°)`, never Plan A or B, and it falls back to NO TOUR at High or Extreme danger or when the CAIC rating
+  is missing or expired.
 
 ## Reading `rank` output
 
@@ -109,7 +128,7 @@ wind-deposited snow and cold temperatures make good snow, and they often build s
 
 | Term | Max | How it is computed |
 | --- | --- | --- |
-| New snow | 35 | `max(SNOTEL 72h depth change, model snowfall over the past 72 h)` + model snowfall over the next 48 h from run time. Full points at 12". |
+| New snow | 35 | `max(SNOTEL 72h depth change, model snowfall over the past 72 h)` + model snowfall from run time to tour-day 16:00, at most 48 h. Full points at 12". |
 | SWE | 10 | SNOTEL 72h SWE change (if missing, 10% of the new-snow figure). Full points at 1.2". |
 | Wind loading | 15 | Share of the zone's primary descent aspects that are leeward to the window-mean wind (see `Ridge wind`). Loaded aspects add points. |
 | Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00. Full points at ≤15 °F, zero at ≥32 °F. |

@@ -9,12 +9,15 @@ from datetime import date, datetime, timedelta
 import httpx
 from pydantic import BaseModel
 
+from .analysis import compass
 from .models import DENVER, AwdbStation, CaicFeature, DayObs, Forecast, Station
-from .zones import Zone
+from .zones import Spot, Zone
 
 CAIC_URL = "https://api.avalanche.org/v2/public/products/map-layer"
 AWDB = "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1"
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
+EPQS_URL = "https://epqs.nationalmap.gov/v1/json"  # USGS 3DEP point elevation; slow (~20 s) and often 504s
+STENCIL_M = 30.0  # spacing of the N/S/E/W points around a pin for slope and aspect
 HOURLY = "snowfall,precipitation,temperature_2m,freezing_level_height,wind_speed_80m,wind_direction_80m,wind_gusts_10m"
 ATTEMPTS = 3
 BACKOFF_S = 0.5
@@ -124,3 +127,28 @@ async def fetch_forecast(client: httpx.AsyncClient, zone: Zone, days: int = FORE
 
 def now_local() -> datetime:
     return datetime.now(DENVER).replace(tzinfo=None)
+
+
+async def fetch_elevation(client: httpx.AsyncClient, lat: float, lon: float) -> float:
+    """Ground elevation in metres. ValueError when EPQS has no data there (it answers 200 with plain text)."""
+    params = {"x": str(lon), "y": str(lat), "wkid": "4326", "units": "Meters", "includeDate": "false"}
+    body = await _get(client, EPQS_URL, params)
+    try:
+        v = float(json.loads(body)["value"])
+    except (ValueError, KeyError, TypeError):
+        v = -1e6
+    if v < -1000:  # EPQS no-data sentinel is -1000000
+        raise ValueError(f"USGS EPQS has no elevation for {lat:.5f}, {lon:.5f} (outside US coverage?)")
+    return v
+
+
+async def measure_spot(client: httpx.AsyncClient, name: str, lat: float, lon: float) -> Spot:
+    """Pin elevation, plus slope and downhill aspect from points STENCIL_M north, south, east and west of it."""
+    dlat = STENCIL_M / 111_320
+    dlon = dlat / math.cos(math.radians(lat))
+    pts = ((lat, lon), (lat + dlat, lon), (lat - dlat, lon), (lat, lon + dlon), (lat, lon - dlon))
+    c, n, s, e, w = await asyncio.gather(*(fetch_elevation(client, la, lo) for la, lo in pts))
+    gx, gy = (e - w) / (2 * STENCIL_M), (n - s) / (2 * STENCIL_M)  # rise per metre toward east / north
+    slope = round(math.degrees(math.atan(math.hypot(gx, gy))))
+    downhill = compass(math.degrees(math.atan2(-gx, -gy)))  # bearing of steepest descent, clockwise from north
+    return Spot(f"{name} {downhill} slope", lat, lon, round(c), (slope, slope), (downhill,))

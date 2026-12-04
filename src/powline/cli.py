@@ -1,3 +1,7 @@
+import asyncio
+import re
+import statistics
+import sys
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -5,6 +9,8 @@ import duckdb
 import httpx
 import typer
 from rich.console import Console
+from rich.markdown import Markdown
+from rich.markup import escape
 from rich.table import Table
 
 from . import briefing
@@ -24,8 +30,8 @@ from .service import (
     watch_triggers,
     weekend_dates,
 )
-from .sources import FORECAST_DAYS, now_local
-from .zones import BY_SLUG, REGIONS, Zone, nearest_region, select_zones
+from .sources import FORECAST_DAYS, fetch_stations, haversine_km, measure_spot, nearest_station, now_local
+from .zones import Spot, Zone, all_zones, nearest_region, select_zones, zone_toml, zones_file
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry ski and snowboard briefings.")
 console = Console()
@@ -45,12 +51,28 @@ def _db() -> DB:
         raise typer.Exit(1) from None
 
 
+def _catalog() -> tuple[Zone, ...]:
+    """Built-in zones plus the user's zones.toml; a broken file is a clean error, not a traceback."""
+    try:
+        return all_zones()
+    except ValueError as e:
+        err.print(f"Bad custom zones file: {e}", markup=False)
+        raise typer.Exit(1) from None
+
+
+def _zone(slug: str) -> Zone:
+    by = {z.slug: z for z in _catalog()}
+    if slug not in by:
+        raise typer.BadParameter(f"unknown zone; choose from {', '.join(by)}")
+    return by[slug]
+
+
 def _zones(region: str | None, everything: bool, gates: bool = False) -> tuple[Zone, ...]:
-    s = Settings()
+    s, cat = Settings(), _catalog()
     region = region or s.default_region
-    if region and not everything and region not in REGIONS:
-        raise typer.BadParameter(f"unknown region; choose from {', '.join(REGIONS)}")
-    zs = select_zones(s.home_lat, s.home_lon, s.max_radius_mi, region, everything, gates=gates)
+    if region and not everything and region not in (regions := sorted({z.region for z in cat})):
+        raise typer.BadParameter(f"unknown region; choose from {', '.join(regions)}")
+    zs = select_zones(s.home_lat, s.home_lon, s.max_radius_mi, region, everything, cat, gates)
     if not zs:
         err.print(f"No zones within {s.max_radius_mi:.0f} mi of home; use --region <slug> or --all.")
         raise typer.Exit(1)
@@ -92,8 +114,6 @@ def _days(day: str | None, date_: str | None) -> list[date]:
 
 
 def _sync(db: DB, zs: tuple[Zone, ...], quiet: bool = False) -> None:
-    import asyncio
-
     async def go() -> list[str]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
             return await run_sync(db, client, now_local(), zs)
@@ -145,7 +165,9 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
         t.add_column(col)
     for a in rows:
         t.add_row(
-            a.zone.name + ("" if a.zone.verified else " [yellow](unverified)[/yellow]"),
+            escape(a.zone.name)
+            + (" [dim](custom)[/dim]" if a.zone.custom else "")
+            + ("" if a.zone.verified else " [yellow](unverified)[/yellow]"),
             f"{a.score:.0f}",
             a.danger_label,
             briefing.snow_text(a) + (f" [cyan]{x}[/cyan]" if (x := briefing.fcst_text(a)) else ""),
@@ -167,10 +189,9 @@ def plan(
     partner: str = typer.Option("", "--partner", help="Touring partner's name (optional)"),
 ) -> None:
     """Write the Markdown briefing (.md) and GPX waypoints for a zone."""
-    if zone_slug not in BY_SLUG:
-        raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
+    zone = _zone(zone_slug)
     tour, s = _iso(date_) if date_ else _day("saturday"), Settings()
-    a = _rows([tour], (BY_SLUG[zone_slug],))[0][0]
+    a = _rows([tour], (zone,))[0][0]
     out = Path(s.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
@@ -207,8 +228,6 @@ def notify(
 @app.command()
 def outlook(region: str | None = REGION, all_: bool = ALL) -> None:
     """10-day snow/gust totals per zone (no scores or plans: CAIC only covers 24-48h)."""
-    import asyncio
-
     zs = _zones(region, all_)
 
     async def go() -> list[Outlook]:
@@ -243,7 +262,9 @@ def watch(
     Watches zones within MAX_RADIUS_MI of home unless --all."""
     s = Settings()
     zs = tuple(
-        z for z in select_zones(s.home_lat, s.home_lon, s.max_radius_mi, everything=all_, gates=gates) if z.verified
+        z
+        for z in select_zones(s.home_lat, s.home_lon, s.max_radius_mi, everything=all_, zones=_catalog(), gates=gates)
+        if z.verified
     )
     if not zs:  # cron would otherwise exit 0 and never alert
         err.print(f"No zones within {s.max_radius_mi:.0f} mi of home; use --all.")
@@ -283,7 +304,7 @@ def log(
     zone_slug: str | None = typer.Argument(None, help="Zone slug (omit with --list)"),
     quality: int | None = typer.Option(None, "--quality", min=1, max=10, help="Actual snow quality 1-10"),
     date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD (default: today)"),
-    plan_: str = typer.Option("A", "--plan", help="A, B or INBOUNDS"),
+    plan_: str = typer.Option("A", "--plan", help="A, B, INBOUNDS or RECON"),
     notes: str = typer.Option("", "--notes"),
     list_: bool = typer.Option(False, "--list", help="Compare logged quality with predicted scores"),
 ) -> None:
@@ -293,8 +314,9 @@ def log(
         t = Table(title="Field log: actual vs predicted")
         for col in ("Date", "Zone", "Plan", "Quality", "Predicted", "CAIC", 'Base"', '72h SWE"', "Wind", "Notes"):
             t.add_column(col)
+        names = {z.slug: z.name for z in _catalog()}
         for r in db.tour_logs():
-            name = BY_SLUG[str(r["zone_slug"])].name if r["zone_slug"] in BY_SLUG else str(r["zone_slug"])
+            name = names.get(str(r["zone_slug"]), str(r["zone_slug"]))
             t.add_row(
                 str(r["tour_date"]), name, str(r["plan_ridden"]), f"{r['snow_quality']}/10",
                 _n(r["predicted_score"]), _n(r["caic_level"]), _n(r["base_depth_in"]),
@@ -302,18 +324,17 @@ def log(
             )  # fmt: skip
         console.print(t)
         return
-    if zone_slug not in BY_SLUG:
-        raise typer.BadParameter(f"unknown zone; choose from {', '.join(BY_SLUG)}")
+    zone = _zone(zone_slug or "")
     if quality is None:
         raise typer.BadParameter("--quality 1-10 is required")
-    if (plan_ := plan_.upper()) not in ("A", "B", "INBOUNDS"):
-        raise typer.BadParameter("--plan must be A, B or INBOUNDS")
+    if (plan_ := plan_.upper()) not in ("A", "B", "INBOUNDS", "RECON"):
+        raise typer.BadParameter("--plan must be A, B, INBOUNDS or RECON")
     tour = _iso(date_) if date_ else now_local().date()
     # shortcut: scores from the latest cache as of tour-day noon (a newer CAIC/SNOTEL sync leaks in);
     # store per-day snapshots if calibration needs exact history
     now = min(now_local(), datetime.combine(tour, time(12)))
     try:  # cache only: no network, NULL telemetry when that day was never synced
-        a: Assessment | None = assess_all(db, tour, now, (BY_SLUG[zone_slug],), Settings().sport)[0]
+        a: Assessment | None = assess_all(db, tour, now, (zone,), Settings().sport)[0]
     except NoData:
         a = None
     db.save_tour_log(
@@ -378,3 +399,147 @@ def trip(
                 f"(peak {r.peak.zone.name} {r.peak_day:%a})",
                 style="bold green",
             )
+
+
+def _latlon(value: str, what: str) -> tuple[float, float]:
+    try:
+        lat, lon = (float(x) for x in value.split(","))
+    except ValueError:
+        raise typer.BadParameter(f"{what}: use LAT,LON in decimal degrees, e.g. 39.80355,-105.79124") from None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise typer.BadParameter(f"{what}: {value} is not a LAT,LON pair (latitude first)")
+    return lat, lon
+
+
+def terrain_warnings(z: Zone) -> list[str]:
+    """Checks on the measured pins, printed by `add` before it saves."""
+    out: list[str] = []
+    a, b = z.plan_a.slope_deg[1], z.plan_b
+    if z.recon and a >= 30:
+        out.append(f"Recon pin measures {a}°: 30° and steeper is avalanche terrain; recon pins belong on <30° ground.")
+    elif not (z.recon or z.gate) and a < 28:
+        out.append(
+            f"Plan A measures {a}°, under 28°: use --recon for a conditions-only spot, or move the pin onto an "
+            "orange 30°-34° pitch in CalTopo's Slope Angle Shading."
+        )
+    elif not (z.recon or z.gate) and a > 45:
+        out.append(f"Plan A measures {a}°, over 45°: likely cliffs (purple in CalTopo's Slope Angle Shading).")
+    if b and b.elev_m >= z.treeline_m:
+        out.append(
+            f"Plan B sits at {briefing.ft(b.elev_m):,} ft, at or above the {z.region} treeline "
+            f"({briefing.ft(z.treeline_m):,} ft): move it down into the trees."
+        )
+    if b and b.slope_deg[1] >= 30:
+        out.append(f"Plan B measures {b.slope_deg[1]}°: Plan B must stay under 30°.")
+    return out
+
+
+@app.command()
+def add(
+    name: str = typer.Option(..., "--name", prompt="Spot name", help="Display name; the slug is made from it"),
+    plan_a: str = typer.Option(
+        ..., "--plan-a", prompt="Plan A LAT,LON (the recon pin with --recon)", help="LAT,LON of the ≥30° line"
+    ),
+    plan_b: str | None = typer.Option(None, "--plan-b", help="LAT,LON of the <30° fallback below treeline"),
+    region: str | None = typer.Option(None, "--region", "-r", help="Region slug (default: nearest zone's region)"),
+    gate: bool = typer.Option(False, "--gate", help="Resort boundary gate: one pin at the gate, no Plan B"),
+    recon: bool = typer.Option(False, "--recon", help="Conditions-only spot: one <30° pin, no Plan A/B advice"),
+    approach_mi: float | None = typer.Option(None, "--approach-mi", min=0, help="Approach miles (default 1.0)"),
+    flat_exit_mi: float | None = typer.Option(None, "--flat-exit-mi", min=0, help="Flat exit miles (default 0)"),
+    beta: str | None = typer.Option(None, "--beta", help="One practical local note"),
+) -> None:
+    """Add your own spot to zones.toml, measuring elevation, slope and aspect with USGS EPQS.
+    See `powline guide caltopo` for where to put the pins."""
+    ask = sys.stdin.isatty()  # prompt for the optional values only in a terminal; scripts get the defaults
+    if recon and gate:
+        raise typer.BadParameter("--recon and --gate exclude each other")
+    pins = [_latlon(plan_a, "--plan-a")]
+    if plan_b is None and ask and not (recon or gate):
+        plan_b = typer.prompt("Plan B LAT,LON (blank for none)", default="", show_default=False) or None
+    if plan_b:
+        if recon or gate:
+            raise typer.BadParameter("--plan-b: recon and gate spots take one pin")
+        pins.append(_latlon(plan_b, "--plan-b"))
+    if "[" in name or "]" in name:  # Rich would read them as markup in the tables
+        raise typer.BadParameter("--name: no square brackets")
+    cat = _catalog()
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if not slug or slug in {z.slug for z in cat}:
+        raise typer.BadParameter(f"--name: slug {slug!r} is empty or taken; pick another name")
+    near = nearest_region(*pins[0]) or "front-range"
+    region = region or (typer.prompt("Region", default=near) if ask else near)
+    if region not in (regions := sorted({z.region for z in cat})):
+        raise typer.BadParameter(f"--region: choose from {', '.join(regions)}")
+    if approach_mi is None:
+        approach_mi = float(typer.prompt("Approach miles", default=1.0) if ask else 1.0)
+    if flat_exit_mi is None:
+        flat_exit_mi = float(typer.prompt("Flat exit miles", default=0.0) if ask else 0.0)
+    if beta is None:
+        beta = str(typer.prompt("One local note (blank for none)", default="", show_default=False) if ask else "")
+
+    console.print("Measuring the pins with USGS EPQS (often 30-60 s)...", style="dim")
+
+    async def go() -> tuple[list[Spot], str]:
+        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as c:
+            spots = await asyncio.gather(*(measure_spot(c, name, lat, lon) for lat, lon in pins))
+            try:
+                st = nearest_station(await fetch_stations(c), *pins[0])
+            except httpx.HTTPError:
+                return spots, "SNOTEL lookup failed; sync picks the nearest station itself."
+        if st is None:
+            return spots, "No SNOTEL station within 40 km above 9,000 ft: base depth will show n/a."
+        km = haversine_km(*pins[0], st.latitude, st.longitude)
+        return spots, f"SNOTEL: {st.name} ({st.triplet}), {km * 0.621371:.1f} mi away; sync uses it automatically."
+
+    try:
+        spots, snotel = asyncio.run(go())
+    except (httpx.HTTPError, ValueError) as e:
+        err.print(f"Could not measure the pins: {e}", markup=False)
+        raise typer.Exit(1) from None
+    zone = Zone(
+        slug=slug,
+        name=name,
+        region=region,
+        summit_m=max(s.elev_m for s in spots),
+        aspects=tuple(dict.fromkeys(x for s in spots for x in s.aspects)),
+        plan_a=spots[0],
+        plan_b=spots[1] if len(spots) > 1 else None,
+        approach_mi=approach_mi,
+        flat_exit_mi=flat_exit_mi,
+        fall_line=6,  # catalog median; tune it in zones.toml
+        sheltered_b=len(spots) > 1,
+        turnaround="12:30",
+        parking="",
+        verified=True,  # the user placed these pins on CalTopo
+        treeline_m=statistics.mode(z.treeline_m for z in cat if z.region == region),
+        local_beta=beta,
+        gate=gate,
+        recon=recon,
+    )
+    for label, sp in (("Recon pin" if recon else "Plan A", zone.plan_a), ("Plan B", zone.plan_b)):
+        if sp:
+            console.print(f"{label}: {sp.aspects[0]}-facing, {sp.slope_deg[1]}°, {briefing.ft(sp.elev_m):,} ft")
+    console.print(snotel, markup=False)
+    warnings = terrain_warnings(zone)
+    for w in warnings:
+        console.print(f"⚠ {w}", style="yellow", markup=False)
+    if warnings and ask and not typer.confirm("Save anyway?", default=False):
+        raise typer.Exit(1)
+    path = zones_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sep = "\n" if path.exists() and path.stat().st_size else ""
+    with path.open("a") as f:
+        f.write(sep + zone_toml(zone))
+    console.print(f"Saved {slug} to {path}. Next: powline plan {slug}", markup=False)
+
+
+# shortcut: read from the source checkout (uv run); bundle it into the package if powline is ever installed as a wheel
+CALTOPO_GUIDE = Path(__file__).resolve().parents[2] / "docs" / "caltopo-guide.md"
+
+
+@app.command()
+def guide(topic: str = typer.Argument(..., help="Guide to show: caltopo")) -> None:
+    """Reference guides. caltopo: CalTopo setup and where to place Plan A, Plan B and recon pins for `powline add`."""
+    if topic != "caltopo":
+        raise typer.BadParameter("unknown guide; choose from: caltopo")
+    console.print(Markdown(CALTOPO_GUIDE.read_text()))

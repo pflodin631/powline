@@ -4,10 +4,16 @@ Every pin is audited on CalTopo (verified=True) and elev_m comes from USGS EPQS;
 Plan B sits below the zone's treeline and Plan A; Molas Pass is steep-only (no Plan B, NO TOUR when Plan A closes).
 """
 
+import json
 import math
+import os
+import tomllib
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
 from typing import Literal
+
+from pydantic import TypeAdapter, ValidationError
 
 TREELINE_M = 3350  # ~11,000 ft; default (Front Range) treeline
 M_TO_FT = 3.28084
@@ -48,6 +54,8 @@ class Zone:
     plan_b: Spot | None = None  # <30 deg below-treeline gladed fallback; None for resort gates
     gate: bool = False  # resort boundary gate: excluded from rankings unless --gates
     resort_pass: str = ""  # Ikon / Epic / Independent (gates only)
+    recon: bool = False  # conditions-only spot: plan_a is one <30° pin, never a Plan A/B recommendation
+    custom: bool = False  # loaded from the user's zones.toml, not this catalog
 
     def terrain_score(self, sport: Sport = "snowboard") -> int:
         return max(0, self.fall_line - round(FLAT_EXIT_COST[sport] * self.flat_exit_mi))
@@ -556,3 +564,52 @@ def select_zones(
     if lat is None or lon is None:
         return tuple(zones)
     return tuple(z for z in zones if haversine_mi(lat, lon, z.plan_a.lat, z.plan_a.lon) <= radius_mi)
+
+
+DEFAULT_ZONES_FILE = "~/.config/powline/zones.toml"
+_ZONE = TypeAdapter(Zone)
+
+
+def zones_file() -> Path:
+    """User spots file; POWLINE_ZONES_FILE overrides the default (read from the environment, not .env)."""
+    return Path(os.environ.get("POWLINE_ZONES_FILE") or DEFAULT_ZONES_FILE).expanduser()
+
+
+def load_custom(path: Path) -> tuple[Zone, ...]:
+    """[[zone]] tables from a zones.toml; empty when the file is missing. ValueError names the file on bad input."""
+    if not path.exists():
+        return ()
+    try:
+        tables = tomllib.loads(path.read_text()).get("zone", [])
+        return tuple(replace(_ZONE.validate_python(t), custom=True) for t in tables)
+    except (tomllib.TOMLDecodeError, ValidationError) as e:
+        raise ValueError(f"{path}: {e}") from None
+
+
+def all_zones() -> tuple[Zone, ...]:
+    """Built-in catalog plus the user's custom spots; a custom slug may not repeat any other."""
+    custom = load_custom(zones_file())
+    slugs = [z.slug for z in (*ZONES, *custom)]
+    if dup := sorted({s for s in slugs if slugs.count(s) > 1}):
+        raise ValueError(f"{zones_file()}: slug already used: {', '.join(dup)}")
+    return (*ZONES, *custom)
+
+
+def _toml(v: object) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, int | float):
+        return repr(v)
+    if isinstance(v, str):
+        return json.dumps(v, ensure_ascii=False)  # a JSON string is a valid TOML basic string
+    if isinstance(v, list | tuple):
+        return "[" + ", ".join(map(_toml, v)) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{k} = {_toml(x)}" for k, x in v.items()) + " }"
+    raise TypeError(f"no TOML form for {v!r}")
+
+
+def zone_toml(z: Zone) -> str:
+    """One [[zone]] table that load_custom reads back to the same Zone."""
+    fields = {k: v for k, v in asdict(z).items() if v is not None and k != "custom"}
+    return "[[zone]]\n" + "".join(f"{k} = {_toml(v)}\n" for k, v in fields.items())

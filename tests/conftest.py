@@ -15,6 +15,12 @@ def raw(name: str) -> bytes:
     return (FIX / name).read_bytes()
 
 
+@pytest.fixture(autouse=True)
+def no_user_zones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never read the developer's real ~/.config/powline/zones.toml."""
+    monkeypatch.setenv("POWLINE_ZONES_FILE", str(tmp_path / "zones.toml"))
+
+
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.chdir(tmp_path)
