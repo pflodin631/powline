@@ -65,8 +65,8 @@ def test_locked_database_is_a_clean_error(env: Path, monkeypatch: pytest.MonkeyP
         raise duckdb.IOException("Could not set lock on file")
 
     monkeypatch.setattr(cli, "DB", busy)
-    for cmd in (["sync"], ["rank"], ["log", "jones-pass", "--date", "2026-12-05"]):
-        r = runner.invoke(app, cmd, input="a\nb\nc\n3\n")
+    for cmd in (["sync"], ["rank"], ["log", "jones-pass", "--date", "2026-12-05", "--quality", "5"]):
+        r = runner.invoke(app, cmd)
         assert r.exit_code == 1 and "Database busy" in r.output and "Traceback" not in r.output
 
 
@@ -95,11 +95,12 @@ def test_full_flow(env: Path) -> None:
         assert needle in md, needle
     assert (env / "out" / "2026-12-05-hidden-valley.gpx").read_text().count("<wpt") == 2
 
-    r = runner.invoke(
-        app, ["log", "hidden-valley", "--date", "2026-12-05"], input="Stable, 2cm storm slab\nnone\nback +15\n4\n"
-    )
-    assert r.exit_code == 0, r.output
-    assert "Post-tour log" in (env / "out" / "2026-12-05-hidden-valley.md").read_text()
+    r = runner.invoke(app, ["log", "hidden-valley", "--date", "2026-12-05", "--quality", "7", "--notes", "wind buff"])
+    assert r.exit_code == 0 and "quality 7/10, model" in r.output, r.output
+    r = runner.invoke(app, ["log", "--list"], env={"COLUMNS": "240"})
+    assert r.exit_code == 0 and "Hidden Valley" in r.output and "7/10" in r.output and "wind buff" in r.output
+    assert runner.invoke(app, ["log", "hidden-valley", "--quality", "11"]).exit_code != 0
+    assert runner.invoke(app, ["log", "hidden-valley", "--quality", "5", "--plan", "C"]).exit_code != 0
 
 
 @respx.mock

@@ -46,18 +46,22 @@ OUTPUT_DIR=output
 ```
 
 Zone selection for `sync`, `rank`, `notify` and `outlook`: `--all` (every zone) beats `--region <slug>` / `-r`
-(or `DEFAULT_REGION`), which beats the `MAX_RADIUS_MI` circle around `HOME_LAT`/`HOME_LON`.
+(or `DEFAULT_REGION`), which beats the `MAX_RADIUS_MI` circle around `HOME_LAT`/`HOME_LON`. Resort boundary gate
+zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`, `watch`, `trip`).
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo into `data/powline.duckdb` |
-| `powline rank [day \| --date YYYY-MM-DD] [-r R \| --all]` | Rich table ranking the selected zones |
+| `powline rank [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
-| `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all]` | Telegram briefing (skipped if token/chat id unset) |
-| `powline log <zone> --date YYYY-MM-DD` | Post-tour log (asks four questions) to DuckDB + appended to the note |
+| `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Telegram briefing (skipped if token/chat id unset) |
+| `powline watch [--threshold-in 6.0] [--no-sync] [--gates]` | Weekend powder alarm for verified zones: Telegram only when a new trigger fires, otherwise silent |
+| `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS] [--notes "..."]` | Field log: your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
+| `powline log --list` | Table of logged quality vs predicted score |
+| `powline trip [--days 3] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: coming Fri-Sun) |
 
 Zone slugs by region:
 
@@ -67,6 +71,8 @@ Zone slugs by region:
 - `aspen`: `mcclure-pass`
 - `gunnison`: `kebler-pass washington-gulch`
 - `san-juans`: `red-mountain-pass molas-pass wolf-creek-pass`
+- Resort gates (`--gates` only): `loveland-gate a-basin-gate winter-park-gate` (front-range), `vail-gate`
+  (vail-summit). One Plan A pin at the boundary gate, no Plan B.
 
 Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Range, Aspen), 3480 Mayflower Gulch,
 3400 Sawatch/Gunnison, 3500 San Juans.
@@ -186,8 +192,19 @@ snow, cornices, terrain traps or anything else in the CAIC problem list.
   no or expired rating, or when SLAB plus all-aspects-loaded suppresses Plan A. Below 30° is the catalog's slope
   estimate: check for steeper rollovers and for runout from steeper terrain above.
 - **`NO TOUR`**: High or Extreme. Stay out of avalanche terrain.
+- **`Stay inbounds`**: a resort gate zone whenever Plan A is suppressed (Considerable and up, or no rating). Patrolled
+  terrain stays open, so the danger penalty is a flat -4 instead of the Plan B penalty.
+
+With no Plan B pin, Plan A's band runs from `treeline_m` to the Plan A pin.
 
 These are threshold rules, not an ATES rating, and not the decision your group makes at the trailhead.
+
+### Spring corn
+
+On a tour day with an overnight (00-06) low under 30°F, a daytime (08-16) high of 33°F or more (or a freezing level
+above Plan A) and under 1" of new snow, the briefing's tactical notes add `Optimal corn window:` per Plan A aspect (only when Plan A is recommended):
+E/SE ~09:00-11:30, S ~10:30-13:00, SW/W ~12:00-14:30, later if the warm-up is late. N/NE/NW-only lines read
+"Minimal solar softening". Temperatures are Open-Meteo at the summit, lapse-adjusted to Plan A.
 
 ### Red lines under the table
 
@@ -212,6 +229,15 @@ the day. Those come from the CAIC forecast and observations and from your own fi
 - Hard overrides: CAIC 3 **or no/expired CAIC rating** suppresses the steep Plan A and recommends the <30° Plan B.
   CAIC 4-5 gives **NO TOUR**. Ridge wind (80 m) > 25 mph during or within 6 h after snowfall raises a wind-slab
   flag; if every Plan A aspect is then wind-loaded, Plan A is suppressed too.
+- `watch` fires a **powder dump** when tour-day forecast snow is at or above `--threshold-in`, and a **post-storm
+  green light** when a zone's CAIC rating drops from Considerable+ in the snapshot ~20 h older than the latest (about
+  one CAIC issuance back) to Low/Moderate now with
+  at least 0.5" of 72 h SWE. Each (date, zone, trigger) is recorded in `watch_alerts` after a successful send, so a
+  frequent timer never repeats an alert. When Telegram isn't configured, `watch` prints the alert and doesn't
+  record it, so it fires again on the next run while the condition still holds.
+- `trip` scores every zone for each day in the window, groups them by region and flags any region whose average beats
+  `front-range` by 8+ points. CAIC ratings beyond the published day are whatever is current, so treat later days
+  as forecast-only.
 - Stale data is flagged, not hidden: forecast cache older than 12 h, SNOTEL older than 48 h, expired CAIC rating.
 - The nearest station above 9,000 ft within 40 km is cached per zone on first sync.
 

@@ -20,10 +20,16 @@ GOLDEN = (39.7555, -105.2211)
 PARTIAL = {z.slug for z in select_zones(*GOLDEN, 110.0)}
 
 
-def test_catalog_is_unique_and_only_front_range_is_verified() -> None:
-    assert len(ZONES) == 18 and len(BY_SLUG) == 18
-    assert {z.slug for z in ZONES if z.verified} == {z.slug for z in ZONES if z.region == "front-range"}
-    assert len({z.slug for z in ZONES if z.verified}) == 7
+GATES = {"loveland-gate", "a-basin-gate", "winter-park-gate", "vail-gate"}
+
+
+def test_catalog_is_unique_and_only_front_range_and_gates_are_verified() -> None:
+    assert len(ZONES) == 22 and len(BY_SLUG) == 22
+    assert {z.slug for z in ZONES if z.gate} == GATES
+    assert all(z.verified and z.plan_b is None and z.resort_pass for z in ZONES if z.gate)
+    tours = [z for z in ZONES if not z.gate]
+    assert {z.slug for z in tours if z.verified} == {z.slug for z in tours if z.region == "front-range"}
+    assert len({z.slug for z in tours if z.verified}) == 7 and all(z.plan_b for z in tours)
     assert set(REGIONS) == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
     assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora east bowls"
     assert not {"trailhead", "decision"} & set(Zone.__dataclass_fields__)
@@ -36,7 +42,16 @@ def test_home_radius_region_and_all() -> None:
         "red-mountain-pass", "molas-pass", "wolf-creek-pass"
     }  # fmt: skip
     assert len(select_zones(*GOLDEN, 1.0, everything=True)) == 18
+    assert len(select_zones(*GOLDEN, 1.0, everything=True, gates=True)) == 22
     assert select_zones(*GOLDEN, 1.0) == ()
+
+
+def test_gates_are_excluded_unless_asked() -> None:
+    assert not GATES & {z.slug for z in select_zones(*GOLDEN, 110.0)}
+    assert not GATES & {z.slug for z in select_zones(*GOLDEN, 110.0, region="front-range")}
+    assert {"loveland-gate", "winter-park-gate", "a-basin-gate"} <= {
+        z.slug for z in select_zones(*GOLDEN, 110.0, region="front-range", gates=True)
+    }
 
 
 @respx.mock
@@ -62,7 +77,8 @@ def test_plan_flags_unverified_zone(env: Path, fixed_clock: None) -> None:  # no
 
 @pytest.mark.parametrize("z", ZONES, ids=lambda z: z.slug)
 def test_plan_b_is_below_treeline_and_below_plan_a(z: Zone) -> None:
-    assert z.plan_b.elev_m < z.treeline_m and z.plan_b.elev_m < z.plan_a.elev_m
+    if z.plan_b is not None:
+        assert z.plan_b.elev_m < z.treeline_m and z.plan_b.elev_m < z.plan_a.elev_m
     assert z.plan_a.elev_m <= z.summit_m
 
 

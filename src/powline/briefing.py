@@ -9,7 +9,7 @@ import httpx
 
 from .analysis import compass
 from .config import Settings
-from .scoring import NO_TOUR, Assessment
+from .scoring import INBOUNDS, Assessment
 from .zones import M_TO_FT, Spot
 
 OVERDUE_BUFFER = timedelta(hours=2)  # alarm = turnaround + buffer to get down and drive out
@@ -79,8 +79,8 @@ def _spot(label: str, s: Spot) -> str:
 def checkin_sms(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     z, spot = a.zone, (a.zone.plan_a if a.plan == "A" else a.zone.plan_b)
     route = (
-        NO_TOUR
-        if a.plan == "NONE"
+        a.line_label
+        if spot is None or a.plan in ("NONE", "INBOUNDS")
         else f"Plan {a.plan} - {spot.name} at {spot.lat:.5f}, {spot.lon:.5f}, up to {ft(spot.elev_m):,} ft, "
         f"aspects {'/'.join(a.safe_aspects)}, turnaround {z.turnaround}."
     )
@@ -140,14 +140,27 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             "",
             "## Plans",
             _spot("Plan A (steep, ≥30°)", z.plan_a) + (" **SUPPRESSED**" if a.plan != "A" else ""),
-            _spot("Plan B (<30° gladed)", z.plan_b)
-            + (" **RECOMMENDED**" if a.plan == "B" else " **NOT RECOMMENDED**" if a.plan == "NONE" else ""),
+            *(
+                [
+                    _spot("Plan B (<30° gladed)", z.plan_b)
+                    + (" **RECOMMENDED**" if a.plan == "B" else " **NOT RECOMMENDED**" if a.plan == "NONE" else "")
+                ]
+                if z.plan_b
+                else []
+            ),
+            *(
+                [f"- **{INBOUNDS}:** {z.resort_pass} resort; ride patrolled terrain only"]
+                if a.plan == "INBOUNDS"
+                else []
+            ),
             "- Safe aspects: none (no tour recommended)"
             if a.plan == "NONE"
+            else "- Safe aspects: none outside the ropes"
+            if a.plan == "INBOUNDS"
             else f"- Safe aspects: {'/'.join(a.safe_aspects)}; band {ft(a.band_m[0]):,}-{ft(a.band_m[1]):,} ft",
             f"- Turnaround: {z.turnaround} MT (hard)",
             f"- Overdue alarm: {overdue_at(a, tour):%H:%M} MT",
-            f"- Parking: {z.parking}",
+            *([f"- Parking: {z.parking}"] if z.parking else []),
             *([f"- Local beta: {z.local_beta}"] if z.local_beta else []),
             *([] if z.verified else [UNVERIFIED]),
             *(["", "## Tactical notes", *[f"- {n}" for n in a.tactical_notes]] if a.tactical_notes else []),
@@ -174,10 +187,9 @@ def gpx(a: Assessment, tour: date) -> str:
     z = a.zone
     g = gpxpy.gpx.GPX()
     g.name = f"{tour} {z.name}"
-    for label, sp in (
-        ("Plan A", z.plan_a),
-        ("Plan B", z.plan_b),
-    ):
+    for label, sp in (("Plan A", z.plan_a), ("Plan B", z.plan_b)):
+        if sp is None:
+            continue
         g.waypoints.append(
             gpxpy.gpx.GPXWaypoint(
                 latitude=sp.lat,
@@ -225,7 +237,11 @@ def _card(i: int, a: Assessment) -> list[str]:
         f for f in a.flags if "suppressed" in f and "wind" not in f.lower()
     ]
     if warn:
-        lines.append("   ⚠️ " + _e("; ".join(warn)) + {"B": " → Plan B", "NONE": " → no tour"}.get(a.plan, ""))
+        lines.append(
+            "   ⚠️ "
+            + _e("; ".join(warn))
+            + {"B": " → Plan B", "NONE": " → no tour", "INBOUNDS": " → stay inbounds"}.get(a.plan, "")
+        )
     return lines
 
 

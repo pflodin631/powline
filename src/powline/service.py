@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timedelta
 import httpx
 
 from .analysis import fin, match_caic, snotel_summary, storm_summary
+from .corn import corn_window
 from .db import DB
 from .models import DENVER
 from .scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
@@ -70,7 +71,7 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
             props, warn = None, [EXPIRED, *warn]  # fail closed: treated as no rating
         if tel and now.date() - tel.as_of > timedelta(days=2):
             warn.append(STALE_SNOTEL)
-        a = assess(z, props, tel, storm_summary(fc, now, tour))
+        a = replace(assess(z, props, tel, storm_summary(fc, now, tour)), corn_window=corn_window(fc, tour, z))
         # CAIC rarely publishes Sunday before Saturday: carry the latest unexpired rating forward, marked (est)
         if tour.weekday() == 6 and props and (props.end_date is None or props.end_date < sunday_start):
             a = replace(a, caic_provisional=True)
@@ -130,3 +131,60 @@ async def fetch_outlook(client: httpx.AsyncClient, now: datetime, zones: Sequenc
             )
         )
     return out
+
+
+POWDER = "powder"
+GREEN_LIGHT = "green-light"
+GREEN_SWE_IN = 0.5
+
+
+def watch_triggers(
+    db: DB, tours: Sequence[date], now: datetime, zones: Sequence[Zone], threshold_in: float
+) -> list[tuple[date, Assessment, str, str]]:
+    """Unsent (tour, assessment, trigger, reason) for powder dumps and post-storm danger drops."""
+    # one issuance back, not one snapshot: every rank/notify sync adds a snapshot and would hide the drop
+    before = db.load_caic(hours_back=20)
+    out: list[tuple[date, Assessment, str, str]] = []
+    for tour in tours:
+        for a in assess_all(db, tour, now, zones):
+            fired: list[tuple[str, str]] = []
+            if (f := a.forecast_snow_in) is not None and f >= threshold_in:
+                fired.append((POWDER, f'{f:.1f}" forecast'))
+            prev = match_caic(before, a.zone.plan_a.lon, a.zone.plan_a.lat)
+            was = prev.properties.danger_level if prev else -1
+            lvl = a.caic.danger_level if a.caic else -1  # None when missing or expired
+            swe = a.tel.swe[2] if a.tel else None
+            if was >= 3 and 1 <= lvl <= 2 and swe is not None and swe >= GREEN_SWE_IN:
+                fired.append((GREEN_LIGHT, f'CAIC {was}→{lvl} after {swe:+.1f}" SWE'))
+            out += [(tour, a, t, why) for t, why in fired if not db.alert_sent(tour, a.zone.slug, t)]
+    return out
+
+
+@dataclass(frozen=True)
+class RegionTrip:
+    region: str
+    avg_score: float
+    peak: Assessment
+    peak_day: date
+    snow_in: float  # best zone's cumulative forecast snow over the window
+
+
+def trip_regions(days: Sequence[tuple[date, Sequence[Assessment]]]) -> list[RegionTrip]:
+    """Group multi-day assessments by region, best average first."""
+    by: dict[str, list[tuple[date, Assessment]]] = {}
+    for d, rows in days:
+        for a in rows:
+            by.setdefault(a.zone.region, []).append((d, a))
+    out: list[RegionTrip] = []
+    for region, xs in by.items():
+        snow: dict[str, float] = {}
+        for _, a in xs:
+            snow[a.zone.slug] = snow.get(a.zone.slug, 0.0) + (a.forecast_snow_in or 0.0)  # None: beyond forecast
+        day, peak = max(xs, key=lambda x: x[1].score)
+        out.append(RegionTrip(region, round(sum(a.score for _, a in xs) / len(xs), 1), peak, day, max(snow.values())))
+    return sorted(out, key=lambda r: r.avg_score, reverse=True)
+
+
+def trip_start(today: date) -> date:
+    """Upcoming Friday; today on a Saturday or Sunday (that weekend is already under way)."""
+    return today if today.weekday() >= 5 else next_weekday("friday", today)

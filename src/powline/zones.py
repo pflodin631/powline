@@ -1,4 +1,4 @@
-"""Seed catalog of 18 Colorado backcountry zones (Front Range to the San Juans).
+"""Seed catalog of 18 Colorado backcountry zones plus 4 resort boundary gates (Front Range to the San Juans).
 
 Coordinates and slope bands are approximate seeds for planning, not survey data (elev_m comes from USGS EPQS).
 Only zones with verified=True have been checked on CalTopo; verify every line before committing to it.
@@ -30,7 +30,6 @@ class Zone:
     summit_m: int
     aspects: tuple[str, ...]  # primary riding aspects
     plan_a: Spot  # >=30 deg line
-    plan_b: Spot  # <30 deg below-treeline gladed fallback
     approach_mi: float
     flat_exit_mi: float  # long flat exits are miserable on a snowboard
     fall_line: int  # 0-10: how direct the fall line is
@@ -40,6 +39,9 @@ class Zone:
     verified: bool = False  # pins checked on CalTopo / Garmin Explore
     treeline_m: int = TREELINE_M  # regional; Plan B must sit below it
     local_beta: str = ""  # one practical local note (verified zones only)
+    plan_b: Spot | None = None  # <30 deg below-treeline gladed fallback; None for resort gates
+    gate: bool = False  # resort boundary gate: excluded from rankings unless --gates
+    resort_pass: str = ""  # Ikon / Epic / Independent (gates only)
 
     @property
     def board_score(self) -> int:
@@ -368,6 +370,91 @@ ZONES: tuple[Zone, ...] = (
         treeline_m=3500,
         parking="Lobo Overlook lot plowed; shared with Wolf Creek ski area traffic.",
     ),
+    Zone(
+        slug="loveland-gate",
+        name="Loveland Ski Area (East Ridge Gate)",
+        region="front-range",
+        summit_m=3751,
+        aspects=("E", "NE"),
+        plan_a=Spot("East Ridge Gate", 39.65879, -105.88286, 3751, (30, 36), ("E", "NE")),
+        approach_mi=0.3,
+        flat_exit_mi=0.1,
+        fall_line=8,
+        sheltered_b=False,
+        turnaround="14:00",
+        parking="",
+        local_beta=(
+            "Exit east off The Ridge boundary toward Pass Lake onto US-6 switchbacks; "
+            "requires a shuttle car or hitchhike back up, and gates close mid-afternoon."
+        ),
+        verified=True,
+        gate=True,
+        resort_pass="Independent",
+    ),
+    Zone(
+        slug="a-basin-gate",
+        name="Arapahoe Basin (Zuma / Montezuma Gate)",
+        region="front-range",
+        summit_m=3247,
+        aspects=("S", "SW"),
+        plan_a=Spot("Zuma / Montezuma Gate", 39.60952, -105.90144, 3247, (30, 36), ("S", "SW")),
+        approach_mi=0.2,
+        flat_exit_mi=0.2,
+        fall_line=8,
+        sheltered_b=False,
+        turnaround="14:00",
+        parking="",
+        local_beta=(
+            "Drop west off the Montezuma Bowl boundary toward Montezuma Rd (CR 5); "
+            "requires a shuttle car or ride back to A-Basin, and gates close mid-afternoon."
+        ),
+        verified=True,
+        gate=True,
+        resort_pass="Ikon",
+    ),
+    Zone(
+        slug="winter-park-gate",
+        name="Winter Park (First Creek Gate)",
+        region="front-range",
+        summit_m=3175,
+        aspects=("E", "NE"),
+        plan_a=Spot("First Creek Gate", 39.84618, -105.75954, 3175, (30, 35), ("E", "NE")),
+        approach_mi=0.2,
+        flat_exit_mi=0.1,
+        fall_line=8,
+        sheltered_b=False,
+        turnaround="14:30",
+        parking="",
+        local_beta=(
+            "Exit outside the Mary Jane / Panoramic Express boundary toward US-40; "
+            "trend left (north) in the lower trees below 10,400 ft to hit the highway straightaway "
+            "instead of the steep hairpin cut."
+        ),
+        verified=True,
+        gate=True,
+        resort_pass="Ikon",
+    ),
+    Zone(
+        slug="vail-gate",
+        name="Vail (Minturn Mile Gate)",
+        region="vail-summit",
+        summit_m=3234,
+        aspects=("W", "NW", "SW"),
+        plan_a=Spot("Minturn Mile Gate", 39.60079, -106.37188, 3234, (30, 35), ("W", "NW", "SW")),
+        approach_mi=0.3,
+        flat_exit_mi=1.2,
+        fall_line=7,
+        sheltered_b=False,
+        turnaround="14:00",
+        parking="",
+        local_beta=(
+            "Exit south off Game Point / Grand Traverse into Game Creek; "
+            "3-mile runout ends on Taylor St in Minturn (shuttle car required) and gates typically close by 14:30."
+        ),
+        verified=True,
+        gate=True,
+        resort_pass="Epic",
+    ),
 )
 
 BY_SLUG: dict[str, Zone] = {z.slug: z for z in ZONES}
@@ -388,8 +475,10 @@ def select_zones(
     region: str | None = None,
     everything: bool = False,
     zones: Iterable[Zone] = ZONES,
+    gates: bool = False,
 ) -> tuple[Zone, ...]:
-    """--all beats region beats radius from home (Plan A distance)."""
+    """--all beats region beats radius from home (Plan A distance). Resort gates only with gates=True."""
+    zones = [z for z in zones if gates or not z.gate]
     if everything:
         return tuple(zones)
     if region:
