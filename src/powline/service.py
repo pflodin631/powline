@@ -20,7 +20,8 @@ class NoData(Exception):
     pass
 
 
-STALE_AFTER = timedelta(hours=12)
+STALE_AFTER = timedelta(hours=12)  # age that flags a forecast as stale
+REFRESH_AFTER = timedelta(hours=1)  # age that triggers an auto-sync before reporting
 KEEP = timedelta(days=7)  # well past watch's ~20h CAIC lookback
 
 
@@ -85,9 +86,9 @@ def assess_all(db: DB, tour: date, now: datetime, zones: Sequence[Zone] = ZONES)
 
 
 def needs_sync(db: DB, now: datetime, zones: Sequence[Zone]) -> bool:
-    """True if any zone has no cached forecast or one older than STALE_AFTER."""
+    """True if any zone has no cached forecast or one older than REFRESH_AFTER."""
     cached = [db.load_forecast(z.slug) for z in zones]
-    return any(c is None or now - c[1] > STALE_AFTER for c in cached)
+    return any(c is None or now - c[1] > REFRESH_AFTER for c in cached)
 
 
 def next_weekday(name: str, today: date) -> date:
