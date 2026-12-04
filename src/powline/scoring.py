@@ -13,6 +13,8 @@ STALE_FORECAST = "Forecast >12h old — run sync"
 STALE_SNOTEL = "SNOTEL telemetry stale (>48h)"
 NO_TOUR = "NO TOUR — High/Extreme danger (avoid avalanche terrain)"
 INBOUNDS = "Stay inbounds"
+RECON = "Recon (<30°)"
+NO_RATING_RECON = "No current CAIC rating: no tour until CAIC publishes one"
 NO_TOUR_FLAG = "High/Extreme: avoid avalanche terrain, consider not going"
 NO_UNLOADED = "Every Plan A aspect is wind-loaded: no unloaded option, assess slabs carefully"
 ALERTS = {EXPIRED, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG, NO_UNLOADED}  # flags that must be shown prominently
@@ -33,7 +35,7 @@ class Assessment:
     tel: Tel | None
     storm: Storm
     score: float
-    plan: str  # "A", "B", "INBOUNDS" (gate zone, stay in the resort) or "NONE" (no tour)
+    plan: str  # "A", "B", "INBOUNDS" (gate zone, stay in the resort), "RECON" (conditions-only spot) or "NONE"
     safe_aspects: tuple[str, ...]
     band_m: tuple[int, int]
     flags: list[str] = field(default_factory=list)
@@ -68,6 +70,8 @@ class Assessment:
 
     @property
     def tactical_notes(self) -> tuple[str, ...]:
+        if self.zone.recon:  # every note below is about Plan A terrain
+            return ()
         s, spot = self.storm, self.zone.plan_a
         lee, _ = wind_aspects(s.wind_mph, s.wind_from_deg)
         loaded = [x for x in spot.aspects if x in lee]  # lee is empty below 10 mph; slab risk implies >25
@@ -90,7 +94,9 @@ class Assessment:
 
     @property
     def line_label(self) -> str:
-        return {"A": "Plan A (steep)", "B": "Plan B (<30° trees)", "INBOUNDS": INBOUNDS}.get(self.plan, NO_TOUR)
+        return {"A": "Plan A (steep)", "B": "Plan B (<30° trees)", "INBOUNDS": INBOUNDS, "RECON": RECON}.get(
+            self.plan, NO_TOUR
+        )
 
     @property
     def alerts(self) -> list[str]:
@@ -105,13 +111,15 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sp
     all_loaded = bool(lee) and set(zone.plan_a.aspects) <= lee
     flags: list[str] = []
     if lvl not in DANGER_NAMES:
-        flags.append("No current CAIC rating: treating as Considerable, Plan A suppressed")
-    elif suppress_a:
+        flags.append(
+            NO_RATING_RECON if zone.recon else "No current CAIC rating: treating as Considerable, Plan A suppressed"
+        )
+    elif suppress_a and not zone.recon:
         flags.append(f"CAIC {DANGER_NAMES[lvl]}: steep/above-treeline Plan A suppressed")
     if storm.slab_risk:
         flags.append(f"High wind-slab risk: ridge wind >{SLAB_WIND_MPH:.0f} mph during/after snowfall")
 
-    if storm.slab_risk and all_loaded and not suppress_a:
+    if storm.slab_risk and all_loaded and not suppress_a and not zone.recon:
         suppress_a = True
         flags.append("Every Plan A aspect is wind-loaded under active slab risk: Plan A suppressed")
     swe72 = tel.swe[2] if tel and tel.swe[2] is not None else None
@@ -135,7 +143,12 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sp
     elif suppress_a:  # danger penalty, halved when Plan B is sheltered trees
         pts -= 8 * ((lvl if lvl > 2 else 3) - 2) * (0.5 if zone.sheltered_b else 1.0)
 
-    if suppress_a and zone.gate:  # staying inside the ropes avoids avalanche terrain, even at High
+    if zone.recon:  # no Plan A/B to pick between: conditions only, NO TOUR on a missing/expired rating or High+
+        plan = "NONE" if lvl >= 4 or lvl not in DANGER_NAMES else "RECON"
+        aspects, band = tuple[str, ...](), (zone.plan_a.elev_m, zone.plan_a.elev_m)
+        if lvl >= 4:
+            flags.append(NO_TOUR_FLAG)
+    elif suppress_a and zone.gate:  # staying inside the ropes avoids avalanche terrain, even at High
         plan, aspects, band = "INBOUNDS", tuple[str, ...](), (zone.plan_a.elev_m, zone.plan_a.elev_m)
     elif lvl >= 4 or (suppress_a and zone.plan_b is None):
         plan, aspects, band = "NONE", tuple[str, ...](), (zone.plan_a.elev_m, zone.plan_a.elev_m)
