@@ -18,7 +18,7 @@ uv sync                                  # install
 cp .env.example .env                     # optional: Telegram, home location, region
 uv run powline rank                      # rank zones for the coming weekend (Saturday + Sunday tables)
 uv run powline rank sunday -r front-range
-uv run powline rank --date 2026-12-12    # one specific day
+uv run powline rank --date 12/12         # one specific day (also 12/12/2026 or 2026-12-12)
 uv run powline plan berthoud-pass        # write .md + .gpx to output/ for the coming Saturday
 uv run powline plan berthoud-pass --date 2026-12-12 --partner "Sam"
 ```

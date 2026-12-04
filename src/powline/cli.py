@@ -32,7 +32,7 @@ console = Console()
 REGION = typer.Option(None, "--region", "-r", help="Region slug (see REGIONS), overrides the home radius")
 ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
 DAY = typer.Argument(None, help="Weekday name (default: the coming weekend, Saturday + Sunday)")
-DATE = typer.Option(None, "--date", help="YYYY-MM-DD, a single day (overrides DAY)")
+DATE = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD, a single day (overrides DAY)")
 GATES = typer.Option(False, "--gates", help="Include resort boundary gate zones (excluded by default)")
 err = Console(stderr=True)
 
@@ -65,10 +65,26 @@ def _day(day: str) -> date:
 
 
 def _iso(value: str) -> date:
+    """YYYY-MM-DD, MM/DD/YYYY, or MM/DD (the year that puts it nearest today, so 01/03 in December is next January)."""
     try:
-        return date.fromisoformat(value)
+        if "/" not in value:
+            return date.fromisoformat(value)
+        m, d, *y = map(int, value.split("/"))
+        if len(y) > 1 or (y and y[0] < 1000):  # reject MM/DD/YY: century is ambiguous
+            raise ValueError
+        if y:
+            return date(y[0], m, d)
+        today = now_local().date()
+        return min((x for k in range(-4, 5) if (x := _ymd(today.year + k, m, d))), key=lambda x: abs(x - today))
     except ValueError:
-        raise typer.BadParameter("use YYYY-MM-DD") from None
+        raise typer.BadParameter("use YYYY-MM-DD, MM/DD/YYYY or MM/DD") from None
+
+
+def _ymd(y: int, m: int, d: int) -> date | None:
+    try:
+        return date(y, m, d)
+    except ValueError:  # e.g. 02/29 in a non-leap year
+        return None
 
 
 def _days(day: str | None, date_: str | None) -> list[date]:
@@ -147,7 +163,7 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
 @app.command()
 def plan(
     zone_slug: str,
-    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD (default: coming Saturday)"),
+    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD (default: coming Saturday)"),
     partner: str = typer.Option("", "--partner", help="Touring partner's name (optional)"),
 ) -> None:
     """Write the Markdown briefing (.md) and GPX waypoints for a zone."""
@@ -159,7 +175,8 @@ def plan(
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
     (out / f"{tour}-{zone_slug}.gpx").write_text(briefing.gpx(a, tour))
-    console.print(f"Wrote {out}/{tour}-{zone_slug}.md and .gpx: {a.line_label}")
+    console.print(briefing.summary(a, tour), markup=False, highlight=False, soft_wrap=True)
+    console.print(f"\nWrote {out}/{tour}-{zone_slug}.md and .gpx")
     if not a.zone.verified:
         console.print("Unverified zone: check the .gpx pins on CalTopo before touring.", style="yellow")
     for line in briefing.alert_lines([a]):
@@ -265,7 +282,7 @@ def _n(x: object, f: str = "{:.0f}") -> str:
 def log(
     zone_slug: str | None = typer.Argument(None, help="Zone slug (omit with --list)"),
     quality: int | None = typer.Option(None, "--quality", min=1, max=10, help="Actual snow quality 1-10"),
-    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD (default: today)"),
+    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD (default: today)"),
     plan_: str = typer.Option("A", "--plan", help="A, B or INBOUNDS"),
     notes: str = typer.Option("", "--notes"),
     list_: bool = typer.Option(False, "--list", help="Compare logged quality with predicted scores"),
@@ -323,7 +340,9 @@ def log(
 @app.command()
 def trip(
     days: int = typer.Option(3, "--days", min=1, max=7, help="Days in the window (forecast covers 7)"),
-    start: str | None = typer.Option(None, "--start", help="YYYY-MM-DD (default: the coming Friday)"),
+    start: str | None = typer.Option(
+        None, "--start", help="YYYY-MM-DD, MM/DD/YYYY or MM/DD (default: the coming Friday)"
+    ),
     gates: bool = GATES,
 ) -> None:
     """Multi-day road trip: which region wins the storm track."""
