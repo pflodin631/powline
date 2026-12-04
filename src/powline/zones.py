@@ -33,10 +33,10 @@ class Zone:
     name: str
     region: str  # CAIC-style region slug, used by --region
     summit_m: int
-    aspects: tuple[str, ...]  # primary riding aspects
+    aspects: tuple[str, ...]  # primary descent aspects
     plan_a: Spot  # >=30 deg line
     approach_mi: float
-    flat_exit_mi: float  # long flat exits are miserable on a snowboard, a skate on skis
+    flat_exit_mi: float  # flat exits cost more on a snowboard than on skis
     fall_line: int  # 0-10: how direct the fall line is
     sheltered_b: bool  # Plan B is sheltered trees
     turnaround: str  # HH:MM local
@@ -71,7 +71,7 @@ ZONES: tuple[Zone, ...] = (
             "no US-40 roadside parking (overflow at lower hairpin/Mary Jane)."
         ),
         local_beta=(
-            "Both sides of US-40 drop into avalanche paths that end at the highway: start early and never ski "
+            "Both sides of US-40 drop into avalanche paths that end at the highway: start early and never descend "
             "onto the road with traffic below."
         ),
         verified=True,
