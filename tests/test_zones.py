@@ -83,6 +83,13 @@ def test_plan_b_is_below_treeline_and_below_plan_a(z: Zone) -> None:
     assert z.plan_a.elev_m <= z.summit_m
 
 
+@pytest.mark.parametrize("z", ZONES, ids=lambda z: z.slug)
+def test_zone_aspects_cover_plan_a_and_plan_b(z: Zone) -> None:
+    assert set(z.plan_a.aspects) <= set(z.aspects)
+    if z.plan_b is not None:
+        assert set(z.plan_b.aspects) <= set(z.aspects)
+
+
 @respx.mock
 def test_partial_sync_flags_skipped_zone_stale(env: Path, fixed_clock: None, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
     mock_all()

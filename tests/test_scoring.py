@@ -11,6 +11,9 @@ from .conftest import TOUR
 
 STORM = Storm(6.0, 4.0, 8000, "falling", 15.0, 18.0, 270, 30.0, False)
 TEL = Tel((1.0, 1.5, 2.0), (4.0, 8.0, 12.0), 16.7, TOUR)
+# wind/corn tests pin Plan A to E/NE so catalog re-measurements don't move them
+_B = BY_SLUG["berthoud-pass"]
+ENE = replace(_B, plan_a=replace(_B.plan_a, aspects=("E", "NE")))
 
 
 def props(level: int) -> CaicProps:
@@ -39,14 +42,14 @@ def test_missing_rating_fails_safe() -> None:
 
 def test_slab_flag_and_leeward_exclusion() -> None:
     nw = Storm(6.0, 4.0, 8000, "falling", 15.0, 30.0, 300, 40.0, True)  # NW wind loads E but not NE
-    a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, nw)
+    a = assess(ENE, props(2), TEL, nw)
     assert any("wind-slab" in f for f in a.flags)
     assert a.plan == "A" and a.safe_aspects == ("NE",)
 
 
 def test_slab_with_every_plan_a_aspect_loaded_falls_back() -> None:
     west = Storm(6.0, 4.0, 8000, "falling", 15.0, 30.0, 270, 40.0, True)  # loads E and NE
-    a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, west)
+    a = assess(ENE, props(2), TEL, west)
     assert a.plan == "B" and any("Plan A suppressed" in f for f in a.flags)
 
 
@@ -64,7 +67,7 @@ def test_band_is_never_inverted() -> None:
 
 def test_all_aspects_loaded_below_slab_risk_is_flagged() -> None:
     mild = Storm(2.0, 0.0, 8000, "steady", 20.0, 16.0, 270, 20.0, False)
-    a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, mild)
+    a = assess(ENE, props(2), TEL, mild)
     assert a.plan == "A" and any("no unloaded option" in f for f in a.alerts)  # printed under the rank table
 
 
@@ -103,7 +106,7 @@ def test_thin_base_penalty_boundary(base: float | None, penalty: int) -> None:
 
 
 def test_tactical_notes_partial_full_and_warm() -> None:
-    z = BY_SLUG["berthoud-pass"]  # Plan A aspects E/NE at 3614 m (~11,857 ft)
+    z = ENE
     partial = Storm(0.0, 0.0, 8000, "steady", 20.0, 18.0, 300, 20.0, False)  # NW loads E, not NE
     assert assess(z, props(2), TEL, partial).tactical_notes == (
         "NW wind loads E terrain — stick to unloaded NE aspects.",
