@@ -10,7 +10,7 @@ from powline.analysis import Storm, Tel
 from powline.config import Settings
 from powline.db import DB
 from powline.models import CaicProps
-from powline.scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
+from powline.scoring import EXPIRED, NO_UNLOADED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
 from powline.service import assess_all, run_sync
 from powline.zones import BY_SLUG
 
@@ -31,7 +31,8 @@ async def _synced() -> DB:
 
 async def test_fresh_data_has_no_alerts() -> None:
     rows = assess_all(await _synced(), TOUR, NOW)
-    assert all(not a.alerts and a.caic is not None for a in rows)
+    # fresh data raises no staleness/danger alerts (fixture wind may still leave no unloaded Plan A aspect)
+    assert all(set(a.alerts) <= {NO_UNLOADED} and a.caic is not None for a in rows)
 
 
 async def test_expired_caic_is_missing_and_stale_data_is_flagged() -> None:
@@ -84,8 +85,8 @@ def _assessment(tel: Tel | None, storm: Storm, lvl: int = 2) -> Assessment:
 
 
 TEL8 = Tel((0.4, 0.4, 0.4), (0.0, 0.0, 0.0), None, date(2026, 1, 3), 8.0, 2.0)
-# Storm positional: ..., slab, window_in, forecast_snow_in, day_peak_mph, day_wind_mph, max_temp_f, freezing_level_ft
-STORM3 = Storm(0, 0, 8000, "steady", 20.0, 19.0, 270, 30.0, False, 0.0, 3.0, 34, 19, 28, 11000)
+# Storm positional: ..., slab, forecast_snow_in, day_peak_mph, day_wind_mph, max_temp_f, freezing_level_ft
+STORM3 = Storm(0, 0, 8000, "steady", 20.0, 19.0, 270, 30.0, False, 3.0, 34, 19, 28, 11000)
 
 
 def test_wind_and_fcst_and_base_formats() -> None:
@@ -110,7 +111,7 @@ def test_markdown_lines_and_na(env: Path) -> None:
     assert "- Ridge wind (80 m): 19G34 mph W" in md
     assert "- Peak wind (tour day): 34 mph" in md
     assert "- Daytime high / freezing level: 28°F / 11,000 ft" in md
-    empty = Storm(0, 0, None, "steady", None, 0.0, 0, 0.0, False, 0.0, None, None, None, None, None)
+    empty = Storm(0, 0, None, "steady", None, 0.0, 0, 0.0, False, None, None, None, None, None)
     md = briefing.markdown(_assessment(None, empty), date(2026, 12, 5), "", Settings())
     assert "- Base depth: n/a" in md and "- 24h forecast snow (tour day): n/a" in md
     assert "- Peak wind (tour day): n/a" in md and "- Daytime high / freezing level: n/a / n/a" in md
@@ -119,5 +120,5 @@ def test_markdown_lines_and_na(env: Path) -> None:
 def test_telegram_card_shows_base() -> None:
     a = _assessment(TEL8, STORM3)
     card = briefing.telegram_text([a], date(2026, 12, 5))
-    assert "19G34 mph W" in card and 'Base: 8"' in card
+    assert "19G34 mph W" in card and 'Base: 8"' in card and '+3" fcst' in card  # same tour-day figure as rank
     assert "Base:" not in briefing.telegram_text([_assessment(None, STORM3)], date(2026, 12, 5))

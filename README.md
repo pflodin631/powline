@@ -131,6 +131,7 @@ Format: `20" base (+0.6" / +5.0") +1" fcst`.
   change means settlement or melt, not new snow. `n/a` means a sensor is missing or dead for that window.
   New-snow density (SWE ÷ depth) only appears in the `plan` briefing.
 - **`+1" fcst`** (cyan): Open-Meteo model snowfall for the **tour calendar day** (00-24 h). Shown only when ≥0.5".
+  The Telegram card uses the same figure.
 - The station is the nearest SNOTEL above 9,000 ft within 40 km of Plan A. It is a single point, often in a sheltered
   clearing at a different elevation and aspect than your line. Treat it as a trend, not as what you will find on
   the slope.
@@ -166,9 +167,9 @@ snow, cornices, terrain traps or anything else in the CAIC problem list.
   Plan A pin elevation.
 - **Plan B**: Plan B's catalog aspects. The band runs from the Plan B pin elevation to the zone's `treeline_m`.
 - These are elevations of the catalog pins, **not** CAIC's Below/Near/Above Treeline bands.
-- **Gotcha:** if every Plan A aspect is leeward but SLAB is off, Plan A stays recommended and this column lists the
-  loaded aspects anyway (there is no unloaded option). `rank` does not print a warning for this; the `plan` briefing
-  does. If the listed aspects are downwind of the `Ridge wind` direction, treat them as loaded.
+- If every Plan A aspect is leeward but SLAB is off, Plan A stays recommended and this column lists the loaded
+  aspects anyway (there is no unloaded option). A red `⚠ Every Plan A aspect is wind-loaded` line under the table
+  names those zones.
 
 ### `Plan`
 
@@ -183,9 +184,9 @@ These are threshold rules, not an ATES rating, and not the decision your group m
 
 ### Red lines under the table
 
-Only four conditions print as `⚠` lines under the table, each followed by the affected zones (or `all zones`):
-CAIC rating expired, forecast cache >12 h old, SNOTEL >48 h old, and High/Extreme. Every other flag (thin base,
-wind loading by aspect, "avoid wind-loaded X", "every Plan A aspect is wind-loaded") appears only in the
+Five conditions print as `⚠` lines under the table, each followed by the affected zones (or `all zones`):
+CAIC rating expired, forecast cache >12 h old, SNOTEL >48 h old, High/Extreme, and every Plan A aspect
+wind-loaded. Every other flag (thin base, wind loading by aspect, "avoid wind-loaded X") appears only in the
 `powline plan <zone>` briefing. **Run `plan` on any zone you are seriously considering.**
 
 ### What powline does not know

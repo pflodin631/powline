@@ -13,7 +13,8 @@ STALE_FORECAST = "Forecast >12h old — run sync"
 STALE_SNOTEL = "SNOTEL telemetry stale (>48h)"
 NO_TOUR = "NO TOUR — High/Extreme danger (avoid avalanche terrain)"
 NO_TOUR_FLAG = "High/Extreme: avoid avalanche terrain, consider not going"
-ALERTS = {EXPIRED, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG}  # flags that must be shown prominently
+NO_UNLOADED = "Every Plan A aspect is wind-loaded: no unloaded option, assess slabs carefully"
+ALERTS = {EXPIRED, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG, NO_UNLOADED}  # flags that must be shown prominently
 
 
 THIN_BASE_IN = 24.0
@@ -119,7 +120,7 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm) ->
         band = (min(zone.plan_b.elev_m, spot.elev_m), max(zone.plan_b.elev_m, spot.elev_m))
         if not aspects:  # loading is below slab-risk level here, but nothing is unloaded
             aspects = spot.aspects
-            flags.append("Every Plan A aspect is wind-loaded: no unloaded option, assess slabs carefully")
+            flags.append(NO_UNLOADED)
         elif len(aspects) < len(spot.aspects):
             flags.append("Plan A: avoid wind-loaded " + "/".join(sorted(lee & set(spot.aspects))))
     loaded = [a for a in zone.aspects if a in lee]

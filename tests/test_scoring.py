@@ -63,7 +63,7 @@ def test_band_is_never_inverted() -> None:
 def test_all_aspects_loaded_below_slab_risk_is_flagged() -> None:
     mild = Storm(2.0, 0.0, 8000, "steady", 20.0, 16.0, 270, 20.0, False)
     a = assess(BY_SLUG["berthoud-pass"], props(2), TEL, mild)
-    assert a.plan == "A" and any("no unloaded option" in f for f in a.flags)
+    assert a.plan == "A" and any("no unloaded option" in f for f in a.alerts)  # printed under the rank table
 
 
 @pytest.mark.parametrize("level", [4, 5])

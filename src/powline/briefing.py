@@ -210,8 +210,8 @@ def _card(i: int, a: Assessment) -> list[str]:
     caic = f"CAIC {lvl.split()[0]} {lvl.split()[1][:3]}" if lvl[0].isdigit() else lvl
     swe = a.tel.swe[2] if a.tel else None
     snow = [f'{swe:+.1f}" SWE'] if swe else []  # omit None and 0.0
-    if s.window_in:
-        snow.append(f'+{s.window_in:.0f}" fcst')
+    if x := fcst_text(a):
+        snow.append(x)
     base = [] if a.base_depth_in is None else [f'Base: {a.base_depth_in:.0f}"']
     stats = [caic, wind_text(a), *base, *snow]
     lines = [

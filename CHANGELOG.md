@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `rank` (and Telegram) now prints a red alert when every Plan A aspect is wind-loaded below slab-risk level;
+  before, the loaded aspects were listed under "Safe aspect" with no warning outside the `plan` briefing.
+- The Telegram card's `fcst` is now tour-day snowfall, the same figure as `rank`; it used to be snowfall from now
+  to tour day 16:00 under the same label.
+
 ## 0.3.0 - 2026-12-04
 
 ### Added
