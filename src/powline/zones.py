@@ -164,8 +164,8 @@ ZONES: tuple[Zone, ...] = (
         turnaround="12:30",
         parking="Several plowed lots near the summit; usually space until ~09:30.",
         local_beta=(
-            "North of the Front Range core, it often gets different wind and snow than I-70 zones: check the "
-            "CAIC Northern Front Range polygon specifically."
+            "North of the I-70 corridor, it often gets different wind and snow than the I-70 zones: read the "
+            "CAIC forecast for this area on its own."
         ),
         verified=True,
     ),

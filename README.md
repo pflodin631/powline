@@ -77,7 +77,7 @@ Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Ra
 assessment and it does not replace the CAIC forecast, your field observations, or group decision-making. Read
 this section once in full before you rely on any number in the table.
 
-Example (`powline rank`, run Friday 2026-12-04 for Saturday):
+Example (`powline rank saturday`, run Friday 2026-12-04 for Saturday):
 
 ```
 Zone                                              Score  CAIC            Base (72h SWE / depth)             Ridge wind         Safe aspect / band (ft)  Plan
@@ -221,12 +221,12 @@ the day. Those come from the CAIC forecast and observations and from your own fi
 
 ```ini
 [Unit]
-Description=powline Saturday briefing
+Description=powline weekend briefing
 
 [Service]
 Type=oneshot
 WorkingDirectory=%h/powline
-ExecStart=/usr/bin/env uv run powline notify saturday
+ExecStart=/usr/bin/env uv run powline notify
 ```
 
 `~/.config/systemd/user/powline.timer`:
