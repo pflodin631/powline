@@ -13,6 +13,8 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS caic_snapshot (fetched_at TIMESTAMP, features VARCHAR);
 CREATE TABLE IF NOT EXISTS stations (zone_slug VARCHAR PRIMARY KEY, triplet VARCHAR, name VARCHAR,
     lat DOUBLE, lon DOUBLE, elev_ft DOUBLE);
+ALTER TABLE stations ADD COLUMN IF NOT EXISTS zone_lat DOUBLE;  -- NULL on legacy rows: re-resolved on next sync
+ALTER TABLE stations ADD COLUMN IF NOT EXISTS zone_lon DOUBLE;
 CREATE TABLE IF NOT EXISTS snotel_obs (triplet VARCHAR, day DATE, wteq DOUBLE, snwd DOUBLE, tobs DOUBLE,
     PRIMARY KEY (triplet, day));
 CREATE TABLE IF NOT EXISTS forecast_runs (fetched_at TIMESTAMP, zone_slug VARCHAR, payload VARCHAR);
@@ -38,13 +40,17 @@ class DB:
             return []
         return TypeAdapter(list[CaicFeature]).validate_json(str(row[0]))
 
-    def save_station(self, zone_slug: str, s: Station | None) -> None:
+    def save_station(self, zone_slug: str, zone_lat: float, zone_lon: float, s: Station | None) -> None:
         """None caches "no station near this zone" so the station list is not fetched again."""
         row = ["NONE", "", 0, 0, 0] if s is None else [s.triplet, s.name, s.latitude, s.longitude, s.elevation]
-        self.con.execute("INSERT OR REPLACE INTO stations VALUES (?, ?, ?, ?, ?, ?)", [zone_slug, *row])
+        self.con.execute(
+            "INSERT OR REPLACE INTO stations VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [zone_slug, *row, zone_lat, zone_lon]
+        )
 
-    def station_known(self, zone_slug: str) -> bool:
-        return self.con.execute("SELECT 1 FROM stations WHERE zone_slug = ?", [zone_slug]).fetchone() is not None
+    def station_known(self, zone_slug: str, zone_lat: float, zone_lon: float) -> bool:
+        """True only if the cached lookup was made for these exact zone coordinates."""
+        q = "SELECT 1 FROM stations WHERE zone_slug = ? AND zone_lat = ? AND zone_lon = ?"
+        return self.con.execute(q, [zone_slug, zone_lat, zone_lon]).fetchone() is not None
 
     def station_for(self, zone_slug: str) -> tuple[str, str] | None:
         row = self.con.execute(

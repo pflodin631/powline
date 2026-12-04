@@ -29,12 +29,12 @@ async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequ
     db.save_caic(features, now)
     log.append(f"CAIC: {len(features)} zone polygons")
 
-    new = [z for z in zones if not db.station_known(z.slug)]
+    new = [z for z in zones if not db.station_known(z.slug, z.plan_a.lat, z.plan_a.lon)]
     if new:  # resolve each zone's station once; "none nearby" is cached too
         stations = await fetch_stations(client)
         for z in new:
             st = nearest_station(stations, z.plan_a.lat, z.plan_a.lon)
-            db.save_station(z.slug, st)
+            db.save_station(z.slug, z.plan_a.lat, z.plan_a.lon, st)
             if st is None:
                 log.append(f"SNOTEL: no station near {z.name}")
     triplets = sorted({s[0] for z in zones if (s := db.station_for(z.slug))})
