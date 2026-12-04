@@ -1,6 +1,6 @@
 [project]
 name = "powline"
-version = "0.6.1"
+version = "0.6.2"
 description = "Colorado backcountry ski and snowboard trip briefing"
 readme = "README.md"
 requires-python = ">=3.12"

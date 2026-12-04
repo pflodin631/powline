@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.2 - 2026-12-04
+
+### Fixed
+- `--region` / `-r` and `DEFAULT_REGION` were ignored when `HOME_LAT`/`HOME_LON` were unset (since 0.6.0), so
+  `sync`, `rank`, `notify` and `outlook` used every zone. The region now applies with or without a home location.
+
+### Changed
+- README matches the CLI: `powline <command> --help`, `log` and `trip` defaults, `watch` ignoring region and home
+  radius, `sync` dropping snapshots older than 7 days, the zero floor on the terrain score, and the 1 h auto-sync age
+  (it still said 12 h).
+
 ## 0.6.1 - 2026-12-04
 
 ### Added
@@ -16,6 +27,8 @@
   instead of 2, so zones like Brainard Lake score higher for skiers.
 
 ### Changed
+- `rank`, `notify` and `plan` auto-sync when the cached forecast is older than 1 h (was 12 h). The stale-data
+  flag still fires at 12 h.
 - Home location is optional: with `HOME_LAT`/`HOME_LON` unset every zone is used instead of a radius around a
   built-in default. Set them to get the `MAX_RADIUS_MI` filter back. Blank values in `.env` are ignored.
 - `trip` compares regions against your home region (`DEFAULT_REGION`, else the region nearest home) instead of
