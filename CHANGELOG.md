@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 - 2026-12-04
+
+### Added
+- `SPORT=snowboard|ski` setting (default `snowboard`). With `ski`, long flat exits cost 0.5 terrain points per mile
+  instead of 2, so zones like Brainard Lake score higher for skiers.
+
+### Changed
+- Home location is optional: with `HOME_LAT`/`HOME_LON` unset every zone is used instead of a radius around a
+  built-in default. Set them to get the `MAX_RADIUS_MI` filter back. Blank values in `.env` are ignored.
+- `trip` compares regions against your home region (`DEFAULT_REGION`, else the region nearest home) instead of
+  always `front-range`, and skips the callout when neither is set.
+- `plan` briefings no longer include the hardcoded rental, puck and packing checklists, and the check-in text
+  leaves out the `Vehicle:` line when `VEHICLE_INFO` is unset.
+
 ## 0.5.0 - 2026-12-04
 
 ### Added
