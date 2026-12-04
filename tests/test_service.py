@@ -110,9 +110,10 @@ def test_markdown_lines_and_na(env: Path) -> None:
     md = briefing.markdown(_assessment(TEL8, STORM3), date(2026, 12, 5), "", Settings())
     assert '- Base depth: 8" (2.0" SWE)' in md
     assert '- 24h forecast snow (tour day): 3.0"' in md
-    assert "- Ridge wind (80 m): 19G34 mph W" in md
+    assert "- Ridge wind (80 m): 19G34 mph W tour day; window mean 19, max 30;" in md
     assert "- Peak wind (tour day): 34 mph" in md
-    assert "- Daytime high / freezing level: 28°F / 11,000 ft" in md
+    assert "- Daytime high / freezing level: 28°F / 11,000 ft (now 8,000 ft, steady)" in md
+    assert "- Freezing level:" not in md  # one freezing line, not two
     empty = Storm(0, 0, None, "steady", None, 0.0, 0, 0.0, False, None, None, None, None, None)
     md = briefing.markdown(_assessment(None, empty), date(2026, 12, 5), "", Settings())
     assert "- Base depth: n/a" in md and "- 24h forecast snow (tour day): n/a" in md

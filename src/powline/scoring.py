@@ -157,5 +157,7 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sp
             flags.append("Plan A: avoid wind-loaded " + "/".join(sorted(lee & set(spot.aspects))))
     loaded = [a for a in zone.aspects if a in lee]
     if loaded:
-        flags.append(f"Wind {storm.wind_mph:.0f} mph from {compass(storm.wind_from_deg)} loading {'/'.join(loaded)}")
+        flags.append(
+            f"Window-mean wind {storm.wind_mph:.0f} mph from {compass(storm.wind_from_deg)} loading {'/'.join(loaded)}"
+        )
     return Assessment(zone, caic, tel, storm, round(max(0.0, min(100.0, pts)), 1), plan, aspects, band, flags)

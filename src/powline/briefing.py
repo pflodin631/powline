@@ -110,9 +110,9 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
             + ("n/a" if a.forecast_snow_in is None else f'{a.forecast_snow_in:.1f}"'),
             f"- Peak wind (tour day): {'n/a' if a.day_peak_mph is None else f'{a.day_peak_mph:.0f} mph'}",
             f"- Daytime high / freezing level: {'n/a' if a.max_temp_f is None else f'{a.max_temp_f:.0f}°F'} / "
-            f"{'n/a' if a.freezing_level_ft is None else f'{a.freezing_level_ft:,.0f} ft'}",
-            f"- Freezing level: {w.freezing_ft if w.freezing_ft is not None else 'n/a'} ft, {w.freezing_trend}",
-            f"- Ridge wind (80 m): {wind_text(a)} (window max {w.max_wind_mph:.0f}); "
+            f"{'n/a' if a.freezing_level_ft is None else f'{a.freezing_level_ft:,.0f} ft'}"
+            + ("" if w.freezing_ft is None else f" (now {w.freezing_ft:,.0f} ft, {w.freezing_trend})"),
+            f"- Ridge wind (80 m): {wind_text(a)} tour day; window mean {w.wind_mph:.0f}, max {w.max_wind_mph:.0f}; "
             f"mean temp {'n/a' if w.temp_f is None else f'{w.temp_f:.0f}°F'}",
             *[f"- ⚠ {f}" for f in a.flags if f not in a.alerts],
             "",
