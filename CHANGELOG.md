@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-04
 
 ### Added
 - Weekend mode: `rank` and `notify` with no day cover Saturday and Sunday (stacked tables, one Telegram message
