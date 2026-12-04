@@ -50,7 +50,7 @@ def test_snotel_dead_swe_sensor_gives_no_swe_deltas() -> None:
     old = [DayObs(day=d - timedelta(days=k), wteq=10.0 - 0.5 * k, snwd=40.0 - k) for k in range(5, 9)]
     depth = [DayObs(day=d - timedelta(days=k), snwd=42.0 - k) for k in range(5)]
     t = snotel_summary([*old, *depth])
-    assert t and t.swe == (None, None, None) and t.depth == (1.0, 2.0, 3.0) and t.base_swe_in == 7.5
+    assert t and t.swe == (None, None, None) and t.depth == (1.0, 2.0, 3.0) and t.base_swe_in is None
 
 
 def test_compass_and_wind_loading() -> None:
