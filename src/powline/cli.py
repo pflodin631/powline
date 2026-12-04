@@ -103,7 +103,7 @@ def rank(day: str = typer.Argument("saturday"), region: str | None = REGION, all
     rows = _rows(tour, _zones(region, all_))
     for a in rows:
         t.add_row(
-            a.zone.name,
+            a.zone.name + ("" if a.zone.verified else " [yellow](unverified)[/yellow]"),
             f"{a.score:.0f}",
             a.danger_label,
             briefing.snow_text(a) + (f" [cyan]{x}[/cyan]" if (x := briefing.fcst_text(a)) else ""),

@@ -77,12 +77,14 @@ this section once in full before you rely on any number in the table.
 Example (`powline rank`, run Friday 2026-12-04 for Saturday):
 
 ```
-Zone                                 Score  CAIC            Base (72h SWE / depth)             Ridge wind         Safe aspect / band (ft)  Plan
-Monarch Pass                         57     3 Considerable  20" base (+0.6" / +5.0") +1" fcst  17 mph SW          N/NE 10,988-11,155       Plan B (<30° trees)
-Berthoud Pass                        55     2 Moderate      8" base (+0.4" / +0.0") +2" fcst   11G23 mph W        E/NE 10,568-11,857       Plan A (steep)
-Twin Lakes / Independence Pass East  50     3 Considerable  19" base (+0.4" / +2.0") +2" fcst  15G31 mph SW SLAB  E/NE 11,096-11,155       Plan B (<30° trees)
-Hoosier Pass                         48     2 Moderate      14" base (+0.3" / +1.0") +3" fcst  17 mph W SLAB      E/NE 10,833-10,991       Plan B (<30° trees)
+Zone                                              Score  CAIC            Base (72h SWE / depth)             Ridge wind         Safe aspect / band (ft)  Plan
+Monarch Pass (unverified)                         57     3 Considerable  20" base (+0.6" / +5.0") +1" fcst  17 mph SW          N/NE 10,988-11,155       Plan B (<30° trees)
+Berthoud Pass                                     55     2 Moderate      8" base (+0.4" / +0.0") +2" fcst   11G23 mph W        E/NE 10,568-11,857       Plan A (steep)
+Twin Lakes / Independence Pass East (unverified)  50     3 Considerable  19" base (+0.4" / +2.0") +2" fcst  15G31 mph SW SLAB  E/NE 11,096-11,155       Plan B (<30° trees)
+Hoosier Pass (unverified)                         48     2 Moderate      14" base (+0.3" / +1.0") +3" fcst  17 mph W SLAB      E/NE 10,833-10,991       Plan B (<30° trees)
 ```
+
+`(unverified)` after a zone name means its Plan A/Plan B pins have not been checked on CalTopo yet.
 
 Rows are sorted by **Score only**. A Considerable zone can rank above a Moderate one (Monarch above Berthoud here):
 the danger rating changes the plan and subtracts points, but it does not move a zone to the bottom.
