@@ -13,8 +13,9 @@ TREELINE_M = 3350  # ~11,000 ft; default (Front Range) treeline
 M_TO_FT = 3.28084
 
 
-Sport = Literal["snowboard", "ski"]
-FLAT_EXIT_COST: dict[str, float] = {"snowboard": 2.0, "ski": 0.5}  # terrain points lost per mile of flat exit
+Sport = Literal["snowboard", "splitboard", "ski"]
+# terrain points lost per mile of flat exit
+FLAT_EXIT_COST: dict[str, float] = {"snowboard": 2.0, "splitboard": 1.0, "ski": 0.5}
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ class Zone:
     aspects: tuple[str, ...]  # primary descent aspects
     plan_a: Spot  # >=30 deg line
     approach_mi: float
-    flat_exit_mi: float  # flat exits cost more on a snowboard than on skis
+    flat_exit_mi: float  # flat exits cost a snowboard most, skis least (splitboards can tour out)
     fall_line: int  # 0-10: how direct the fall line is
     sheltered_b: bool  # Plan B is sheltered trees
     turnaround: str  # HH:MM local

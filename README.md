@@ -41,7 +41,7 @@ HOME_LAT=               # optional home location, e.g. 39.74 / -104.99; unset me
 HOME_LON=
 MAX_RADIUS_MI=110       # with a home set, zones whose Plan A is farther than this are skipped
 DEFAULT_REGION=         # optional: front-range, vail-summit, sawatch, aspen, gunnison, san-juans
-SPORT=snowboard         # or ski: long flat exits cost skiers less; splitboards count as snowboard
+SPORT=snowboard         # or splitboard / ski: long flat exits cost less when you can tour or skate out
 DB_PATH=data/powline.duckdb
 OUTPUT_DIR=output
 ```
@@ -110,7 +110,7 @@ make snow good (fresh snow, wind-deposited snow, cold temperatures) are often th
 | SWE | 10 | SNOTEL 72h SWE change (if missing, 10% of the new-snow figure). Full points at 1.2". |
 | Wind loading | 15 | Share of the zone's primary descent aspects that are leeward to the window-mean wind (see `Ridge wind`). **Loaded aspects add points.** |
 | Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00. Full points at ≤15 °F, zero at ≥32 °F. |
-| Terrain | 25 | `2.5 × (fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default, also splitboard) and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
+| Terrain | 25 | `2.5 × (fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default), 1 for `splitboard` and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
 | Thin base | −10 | Below a 24" SNOTEL base: `−0.6` per inch short, capped at −10. Means early-season rocks and stumps. |
 | Danger | −24 | Applies only when Plan A is suppressed: `−8 × (rating − 2)`, with no or expired rating counted as 3. That gives −8 at Considerable, −16 High, −24 Extreme, and −8 when wind-slab suppression happens at Low or Moderate. **Halved** when Plan B is sheltered trees. |
 
