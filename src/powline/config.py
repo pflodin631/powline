@@ -1,6 +1,6 @@
-from typing import Literal
-
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .zones import Sport
 
 
 class Settings(BaseSettings):
@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     emergency_contact_name: str | None = None
     emergency_contact_phone: str | None = None
     vehicle_info: str | None = None
-    sport: Literal["snowboard", "ski"] = "snowboard"  # scales the flat-exit terrain penalty
+    sport: Sport = "snowboard"  # scales the flat-exit terrain penalty
     db_path: str = "data/powline.duckdb"
     output_dir: str = "output"
     home_lat: float | None = None  # unset: no radius filter, every zone
