@@ -5,9 +5,9 @@ Sawatch, Aspen, Gunnison and the San Juans. Set a home location to only use zone
 without one every zone is used. Pulls CAIC danger ratings, SNOTEL snowpack and Open-Meteo ridge-top weather, scores
 the zones, and writes a briefing + GPX.
 
-**It is a planning aid, not an avalanche forecast.** Always read the full CAIC forecast, and verify the seed
-coordinates, slope bands and elevations in `src/powline/zones.py` on CalTopo/Garmin Explore before relying on them.
-The 7 Front Range zones are `verified=True` (Plan A/Plan B checked on CalTopo); `powline plan` warns for every other zone.
+**It is a planning aid, not an avalanche forecast.** Always read the full CAIC forecast, and check the
+lines in `src/powline/zones.py` on CalTopo/Garmin Explore before relying on them. All 22 zones are `verified=True`
+(Plan A/Plan B pins audited on CalTopo, elevations from USGS EPQS); slope bands are still approximate.
 
 ## Quick start
 
@@ -61,7 +61,7 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
 | `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Telegram briefing (skipped if token/chat id unset) |
-| `powline watch [--threshold-in 6.0] [--no-sync] [--gates]` | Weekend powder alarm for every verified zone (ignores region and home radius): Telegram only when a new trigger fires, otherwise silent |
+| `powline watch [--threshold-in 6.0] [--no-sync] [--all] [--gates]` | Weekend powder alarm for zones within `MAX_RADIUS_MI` of home (every zone with `--all` or no home; ignores region): Telegram only when a new trigger fires, otherwise silent |
 | `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
 | `powline log --list` | Table of logged quality vs predicted score |
 | `powline trip [--days 1-7] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday; days past the 7-day forecast are skipped) |
@@ -77,8 +77,9 @@ Zone slugs by region:
 - Resort gates (`--gates` only): `loveland-gate a-basin-gate winter-park-gate` (front-range), `vail-gate`
   (vail-summit). One Plan A pin at the boundary gate, no Plan B.
 
-Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Range, Aspen), 3480 Mayflower Gulch,
-3400 Sawatch/Gunnison, 3500 San Juans.
+Each zone has its own `treeline_m` for the Plan B band: 3350 m default (Front Range, Aspen), 3400 Berthoud Pass,
+3500 Hoosier Pass, 3550 Mayflower Gulch, 3400 Sawatch/Gunnison, 3500 San Juans. Molas Pass has no Plan B (steep-only):
+it is NO TOUR whenever Plan A is suppressed.
 
 ## Reading `rank` output
 
