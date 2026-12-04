@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.0 - 2026-12-04
+
+### Added
+- Your own spots: `powline add` measures each pin's elevation, slope and aspect with USGS EPQS, warns about
+  terrain that breaks the Plan A/Plan B/recon rules, and saves the spot to `~/.config/powline/zones.toml`
+  (`POWLINE_ZONES_FILE` overrides). Custom spots work in every command and show `(custom)` in `rank`.
+- `--recon` spots: one <30° pin for conditions only, planned as `Recon (<30°)` and NO TOUR at High/Extreme or
+  without a current CAIC rating. `log --plan RECON` records them.
+- `powline guide caltopo`: where to place Plan A, Plan B and recon pins in CalTopo.
+- README: a step-by-step guide for first-time users and Telegram setup.
+
+### Changed
+- From a script (no terminal), `powline add` saves nothing and exits 1 when a terrain warning fires.
+- Every pin needs `slope_deg`; a hand-written spot without it is rejected as a bad custom zones file.
+
 ## 0.7.3 - 2026-12-04
 
 ### Fixed
