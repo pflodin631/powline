@@ -87,6 +87,7 @@ def test_band_and_sms_use_plan_coordinates() -> None:
     from powline.config import Settings
 
     z = BY_SLUG["loveland-pass"]
+    assert z.plan_b is not None
     a, b = assess(z, props(2), TEL, STORM), assess(z, props(3), TEL, STORM)
     assert (a.plan, b.plan) == ("A", "B")
     assert a.band_m == (z.plan_b.elev_m, z.plan_a.elev_m)

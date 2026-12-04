@@ -10,7 +10,7 @@ from powline.cli import app
 from powline.db import DB
 from powline.scoring import STALE_FORECAST
 from powline.service import assess_all
-from powline.zones import BY_SLUG, REGIONS, ZONES, Zone, nearest_region, select_zones
+from powline.zones import BY_SLUG, ZONES, Zone, nearest_region, select_zones
 
 from .conftest import NOW, TOUR
 from .test_cli import fixed_clock, mock_all  # noqa: F401
@@ -28,7 +28,7 @@ def test_catalog_is_unique_and_every_zone_is_verified() -> None:
     assert {z.slug for z in ZONES if z.gate} == GATES
     assert all(z.plan_b is None and z.resort_pass for z in ZONES if z.gate)
     assert {z.slug for z in ZONES if not z.gate and z.plan_b is None} == {"molas-pass"}  # steep-only pass
-    assert set(REGIONS) == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
+    assert {z.region for z in ZONES} == {"front-range", "vail-summit", "sawatch", "aspen", "gunnison", "san-juans"}
     assert BY_SLUG["berthoud-pass"].plan_a.name == "Russell Peak / Mt Flora north bowls"
     assert not {"trailhead", "decision"} & set(Zone.__dataclass_fields__)
 

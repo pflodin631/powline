@@ -30,7 +30,7 @@ class Spot:
     lat: float
     lon: float
     elev_m: int
-    slope_deg: tuple[int, int] = (0, 0)  # (min, max)
+    slope_deg: tuple[int, int]  # (min, max); min == max for one measured value (`add`)
     aspects: tuple[str, ...] = ()
 
 
@@ -527,7 +527,6 @@ ZONES: tuple[Zone, ...] = (
 )
 
 BY_SLUG: dict[str, Zone] = {z.slug: z for z in ZONES}
-REGIONS = sorted({z.region for z in ZONES})
 
 
 def haversine_mi(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
