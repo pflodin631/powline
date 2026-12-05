@@ -161,7 +161,10 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sp
     else:
         plan, spot = "A", zone.plan_a
         aspects = tuple(a for a in spot.aspects if a not in lee)
-        low = zone.plan_b.elev_m if zone.plan_b else zone.treeline_m
+        if zone.plan_b:
+            low = zone.plan_b.elev_m
+        else:
+            low = zone.exit_elev_m if zone.exit_elev_m is not None else zone.treeline_m
         band = (min(low, spot.elev_m), max(low, spot.elev_m))
         if not aspects:  # loading is below slab-risk level here, but nothing is unloaded
             aspects = spot.aspects
