@@ -2,6 +2,7 @@
 
 import html
 import re
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 
 import gpxpy.gpx
@@ -10,7 +11,7 @@ import httpx
 from .analysis import Storm, compass
 from .config import Settings
 from .scoring import INBOUNDS, NO_UNLOADED, Assessment
-from .zones import M_TO_FT, Spot
+from .zones import M_TO_FT, Spot, Zone
 
 OVERDUE_BUFFER = timedelta(hours=2)  # alarm = turnaround + buffer to get down and drive out
 
@@ -206,22 +207,33 @@ def markdown(a: Assessment, tour: date, partner: str, s: Settings) -> str:
     )
 
 
-def gpx(a: Assessment, tour: date) -> str:
-    z = a.zone
-    g = gpxpy.gpx.GPX()
-    g.name = f"{tour} {z.name}"
+def _waypoints(g: gpxpy.gpx.GPX, z: Zone, prefix: str = "") -> None:
     for label, sp in (("Recon" if z.recon else "Plan A", z.plan_a), ("Plan B", z.plan_b)):
-        if sp is None:
-            continue
-        g.waypoints.append(
-            gpxpy.gpx.GPXWaypoint(
-                latitude=sp.lat,
-                longitude=sp.lon,
-                elevation=sp.elev_m,
-                name=f"{label}: {sp.name}",
-                description=f"{ft(sp.elev_m)} ft",
+        if sp is not None:
+            g.waypoints.append(
+                gpxpy.gpx.GPXWaypoint(
+                    latitude=sp.lat,
+                    longitude=sp.lon,
+                    elevation=sp.elev_m,
+                    name=f"{prefix}{label}: {sp.name}",
+                    description=f"{ft(sp.elev_m)} ft",
+                )
             )
-        )
+
+
+def gpx(a: Assessment, tour: date) -> str:
+    g = gpxpy.gpx.GPX()
+    g.name = f"{tour} {a.zone.name}"
+    _waypoints(g, a.zone)
+    return g.to_xml()
+
+
+def export_gpx(zones: Iterable[Zone]) -> str:
+    """Plan A / Plan B / recon pins for many zones in one file; names carry the zone so CalTopo labels stay unique."""
+    g = gpxpy.gpx.GPX()
+    g.name = "powline"
+    for z in zones:
+        _waypoints(g, z, f"{z.name} ")
     return g.to_xml()
 
 

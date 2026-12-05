@@ -61,6 +61,16 @@ def test_plan_defaults_to_saturday_and_no_partner(env: Path) -> None:
     assert "I am touring" in (env / "out" / "2026-12-05-jones-pass.md").read_text()
 
 
+def test_export_one_zone_and_all(env: Path) -> None:
+    assert runner.invoke(app, ["export", "jones-pass"]).exit_code == 0
+    one = (env / "out" / "powline-jones-pass.gpx").read_text()
+    assert "Jones Pass Plan A" in one and "Berthoud" not in one
+    assert runner.invoke(app, ["export", "--all"]).exit_code == 0
+    all_ = (env / "out" / "powline-all.gpx").read_text()
+    assert "Berthoud Pass Plan A" in all_ and "Vail" in all_
+    assert runner.invoke(app, ["export"]).exit_code != 0
+
+
 def test_locked_database_is_a_clean_error(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def busy(_: str) -> DB:
         raise duckdb.IOException("Could not set lock on file")
