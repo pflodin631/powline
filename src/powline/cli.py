@@ -16,7 +16,7 @@ from rich.table import Table
 from . import briefing
 from .config import Settings
 from .db import DB
-from .scoring import NO_TOUR, NO_UNLOADED, Assessment
+from .scoring import NO_TOUR, NO_TOUR_NO_B, NO_TOUR_NO_RATING, NO_UNLOADED, Assessment
 from .service import (
     NoData,
     Outlook,
@@ -182,7 +182,11 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
             if not a.safe_aspects
             else ("[yellow]{}*[/yellow]" if NO_UNLOADED in a.flags else "{}").format("/".join(a.safe_aspects))
             + f" {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
-            "NO TOUR (High/Extreme)" if a.line_label == NO_TOUR else a.line_label,
+            {
+                NO_TOUR: "NO TOUR (High/Extreme)",
+                NO_TOUR_NO_RATING: "NO TOUR (no rating)",
+                NO_TOUR_NO_B: "NO TOUR (no Plan B)",
+            }.get(a.line_label, a.line_label),
         )
     console.print(t)
     for line in briefing.alert_lines(rows):

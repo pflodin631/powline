@@ -12,6 +12,8 @@ EXPIRED = "CAIC rating expired"
 STALE_FORECAST = "Forecast >12h old — run sync"
 STALE_SNOTEL = "SNOTEL telemetry stale (>48h)"
 NO_TOUR = "NO TOUR — High/Extreme danger (avoid avalanche terrain)"
+NO_TOUR_NO_RATING = "NO TOUR — no current CAIC rating"
+NO_TOUR_NO_B = "NO TOUR — Plan A suppressed and no Plan B"
 INBOUNDS = "Stay inbounds"
 RECON = "Recon (<30°)"
 NO_RATING_RECON = "No current CAIC rating: no tour until CAIC publishes one"
@@ -94,9 +96,10 @@ class Assessment:
 
     @property
     def line_label(self) -> str:
-        return {"A": "Plan A (steep)", "B": "Plan B (<30° trees)", "INBOUNDS": INBOUNDS, "RECON": RECON}.get(
-            self.plan, NO_TOUR
-        )
+        if self.plan == "NONE":  # High+, or a missing rating / no Plan B at lower danger
+            lvl = self.caic.danger_level if self.caic else 0
+            return NO_TOUR if lvl >= 4 else NO_TOUR_NO_RATING if lvl not in DANGER_NAMES else NO_TOUR_NO_B
+        return {"A": "Plan A (steep)", "B": "Plan B (<30° trees)", "INBOUNDS": INBOUNDS, "RECON": RECON}[self.plan]
 
     @property
     def alerts(self) -> list[str]:

@@ -12,7 +12,7 @@ import powline.cli as cli
 from powline import briefing, sources
 from powline.cli import app, terrain_warnings
 from powline.config import Settings
-from powline.scoring import NO_RATING_RECON, RECON, assess
+from powline.scoring import NO_RATING_RECON, NO_TOUR_NO_RATING, RECON, assess
 from powline.zones import BY_SLUG, Spot, Zone, all_zones, load_custom, zone_toml, zones_file
 
 from .conftest import NOW, TOUR, raw
@@ -144,6 +144,7 @@ def test_recon_shows_conditions_without_plan_advice() -> None:
     assert "**Recon pin (<30°):** " in (md := briefing.markdown(high, TOUR, "", Settings())) and "NOT RECOMMENDED" in md
     missing = assess(RECON_ZONE, None, TEL, STORM)
     assert missing.plan == "NONE" and missing.flags[0] == NO_RATING_RECON
+    assert missing.line_label == NO_TOUR_NO_RATING
 
 
 @respx.mock

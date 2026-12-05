@@ -17,7 +17,7 @@ from powline.config import Settings
 from powline.corn import NO_SUN, corn_window
 from powline.db import DB
 from powline.models import CaicFeature, DayObs, Forecast, Hourly
-from powline.scoring import INBOUNDS, assess
+from powline.scoring import INBOUNDS, NO_TOUR_NO_B, assess
 from powline.service import GREEN_LIGHT, POWDER, run_sync, trip_regions, trip_start, watch_triggers
 from powline.zones import BY_SLUG, ZONES, select_zones
 
@@ -45,7 +45,7 @@ def test_gate_falls_back_to_inbounds_with_flat_penalty() -> None:
 
 def test_no_plan_b_non_gate_means_no_tour() -> None:
     z = replace(BY_SLUG["berthoud-pass"], plan_b=None)
-    assert assess(z, props(3), TEL, STORM).plan == "NONE"
+    assert (a := assess(z, props(3), TEL, STORM)).plan == "NONE" and a.line_label == NO_TOUR_NO_B
     assert assess(z, props(2), TEL, STORM).band_m == (z.treeline_m, z.plan_a.elev_m)
 
 

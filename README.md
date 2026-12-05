@@ -97,7 +97,7 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 | `powline watch [--threshold-in 6.0] [--no-sync] [--all] [--gates]` | Weekend powder alarm for zones within `MAX_RADIUS_MI` of home (every zone with `--all` or no home; ignores region): Telegram only when a new trigger fires, otherwise silent |
 | `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS\|RECON] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
 | `powline log --list` | Table of logged quality vs predicted score |
-| `powline trip [--days 1-7] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday; days past the 7-day forecast are skipped) |
+| `powline trip [--days 1-7] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday, or from today on a weekend; days past the 7-day forecast are skipped) |
 | `powline add [--name N --plan-a LAT,LON --plan-b LAT,LON -r R --gate \| --recon --approach-mi M --flat-exit-mi M --beta "..."]` | Add your own spot (asks for what you leave out); see [Your own spots](#your-own-spots) |
 | `powline guide caltopo` | CalTopo layers, slope-shading colors and where to put Plan A, Plan B and recon pins ([docs/caltopo-guide.md](docs/caltopo-guide.md)) |
 
@@ -145,14 +145,16 @@ on any number in the table.
 Example (`powline rank saturday`, run Friday 2026-12-04 for Saturday):
 
 ```
-Zone                                              Score  CAIC            Base (72h SWE / depth)             Ridge wind         Safe aspect / band (ft)  Plan
-Monarch Pass                                      57     3 Considerable  20" base (+0.6" / +5.0") +1" fcst  17 mph SW          N/NE 10,988-11,155       Plan B (<30° trees)
-Berthoud Pass                                     55     2 Moderate      8" base (+0.4" / +0.0") +2" fcst   11G23 mph W        E/NE 10,568-11,857       Plan A (steep)
-Twin Lakes / Independence Pass East               50     3 Considerable  19" base (+0.4" / +2.0") +2" fcst  15G31 mph SW SLAB  E/NE 11,096-11,155       Plan B (<30° trees)
-Hoosier Pass                                      48     2 Moderate      14" base (+0.3" / +1.0") +3" fcst  17 mph W SLAB      E/NE 10,833-10,991       Plan B (<30° trees)
+Zone                                 Score  CAIC            Base (72h SWE / depth)   Ridge wind         Safe aspect / band (ft)  Plan
+Monarch Pass                         57     3 Considerable  20" (+0.6" / +5.0") +1"  17 mph SW          N/NE 10,988-11,155       Plan B (<30° trees)
+Berthoud Pass                        55     2 Moderate      8" (+0.4" / +0.0") +2"   11G23 mph W        E/NE 10,568-11,857       Plan A (steep)
+Twin Lakes / Independence Pass East  50     3 Considerable  19" (+0.4" / +2.0") +2"  15G31 mph SW SLAB  E/NE 11,096-11,155       Plan B (<30° trees)
+Hoosier Pass                         48     2 Moderate      14" (+0.3" / +1.0") +3"  17 mph W SLAB      E/NE 10,833-10,991       Plan B (<30° trees)
 ```
 
 A zone whose pins have not been checked on CalTopo gets `(unverified)` after its name. No zone has that tag today.
+
+Each row stays on one line. In a terminal narrower than the table, cells are cut off with `…`, so widen it.
 
 Rows are sorted by Score alone, so a Considerable zone can rank above a Moderate one (Monarch above Berthoud here).
 The danger rating changes the plan and subtracts points; it does not push a zone to the bottom.
@@ -193,16 +195,17 @@ name (1 Low … 5 Extreme).
 - `No CAIC rating` (no polygon matched, or the rating expired) counts as Considerable: Plan A is suppressed and the
   Considerable penalty applies.
 
-### `Base (72h SWE / depth)` and `+N" fcst`
+### `Base (72h SWE / depth)` and forecast snow
 
-Format: `20" base (+0.6" / +5.0") +1" fcst`.
+Format: `20" (+0.6" / +5.0") +1"`.
 
-- `20" base`: latest snow depth at the zone's SNOTEL station. Omitted when the depth sensor is missing or more
+- `20"`: base, the latest snow depth at the zone's SNOTEL station. Omitted when the depth sensor is missing or more
   than a day behind the station's newest reading (a dead sensor).
 - `(+0.6" / +5.0")`: signed change over the last 72 h in SWE (water) and snow depth. A negative depth
   change means settlement or melt, not new snow. `n/a` means a sensor is missing or dead for that window.
   New-snow density (SWE ÷ depth) only appears in the `plan` briefing.
-- `+1" fcst` (cyan): Open-Meteo model snowfall for the tour calendar day (00-24 h). Shown only when ≥0.5".
+- `+1"` (cyan, after the brackets): Open-Meteo model snowfall for the tour calendar day (00-24 h). Shown only when it
+  rounds to at least 1".
   The Telegram card uses the same figure.
 - The station is the nearest SNOTEL above 9,000 ft within 40 km of Plan A: a single point, often in a sheltered
   clearing at a different elevation and aspect than your line. Use it for the trend; the slope will differ.
@@ -239,8 +242,8 @@ snow, cornices, terrain traps or anything else in the CAIC problem list.
 - Plan B: Plan B's catalog aspects. The band runs from the Plan B pin elevation to the zone's `treeline_m`.
 - These are elevations of the catalog pins, not CAIC's Below/Near/Above Treeline bands.
 - If every Plan A aspect is leeward but SLAB is off, Plan A stays recommended and this column lists the loaded
-  aspects anyway, since there is no unloaded option. A red `⚠ Every Plan A aspect is wind-loaded` line under the table
-  names those zones.
+  aspects anyway in yellow with a `*` (e.g. `E/NE* 10,568-11,857`), since there is no unloaded option. A red
+  `⚠ Every Plan A aspect is wind-loaded (*)` line under the table names those zones.
 
 ### `Plan`
 
@@ -249,9 +252,13 @@ snow, cornices, terrain traps or anything else in the CAIC problem list.
 - `Plan B (<30° trees)`: the catalog's lower-angle, below-treeline gladed alternative. Chosen at Considerable, with
   no or expired rating, or when SLAB plus all-aspects-loaded suppresses Plan A. The 30° figure is the catalog's
   estimate, so check for steeper rollovers and for runout from steeper terrain above.
-- `NO TOUR`: High or Extreme. Stay out of avalanche terrain.
+- `NO TOUR (High/Extreme)`: High or Extreme. Stay out of avalanche terrain.
+- `NO TOUR (no Plan B)`: Plan A is suppressed and the zone has no Plan B (Molas Pass, or your own spot without one).
+- `NO TOUR (no rating)`: a zone that would fall back to NO TOUR has no current CAIC rating (a recon spot, or a
+  zone without Plan B).
 - `Recon (<30°)`: a custom `--recon` spot at Low, Moderate or Considerable. Conditions only, no Plan A/B advice. It
-  turns to NO TOUR at High or Extreme and when the CAIC rating is missing or expired.
+  turns to `NO TOUR (High/Extreme)` at High or Extreme and `NO TOUR (no rating)` when the CAIC rating is missing or
+  expired.
 - `Stay inbounds`: a resort gate zone whenever Plan A is suppressed (Considerable and up, or no rating). Patrolled
   terrain stays open, so the danger penalty is a flat -4 instead of the Plan B penalty.
 
