@@ -132,6 +132,19 @@ def test_watch_cli_is_silent_then_sends_once(env: Path) -> None:
 
 
 @respx.mock
+def test_sync_all_includes_gates_but_plain_sync_does_not(env: Path) -> None:
+    mock_all()
+    gates = {z.slug for z in ZONES if z.gate}
+    db = DB(str(env / "data" / "p.duckdb"))
+    q = "SELECT DISTINCT zone_slug FROM forecast_runs"
+    assert runner.invoke(app, ["sync", "--all"]).exit_code == 0
+    assert gates <= {s for (s,) in db.con.execute(q).fetchall()}
+    db.con.execute("DELETE FROM forecast_runs")
+    assert runner.invoke(app, ["sync", "-r", "front-range"]).exit_code == 0
+    assert not gates & {s for (s,) in db.con.execute(q).fetchall()}
+
+
+@respx.mock
 def test_watch_respects_max_radius_unless_all(env: Path) -> None:
     mock_all()
     assert runner.invoke(app, ["sync", "--all"]).exit_code == 0

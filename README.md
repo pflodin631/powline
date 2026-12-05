@@ -81,7 +81,7 @@ For Telegram, create a bot with @BotFather to get the token, send the bot a mess
 
 Zone selection for `sync`, `rank`, `notify` and `outlook`: `--all` (every zone) beats `--region <slug>` / `-r`
 (or `DEFAULT_REGION`), which beats the `MAX_RADIUS_MI` circle around `HOME_LAT`/`HOME_LON`. Resort boundary gate
-zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`, `watch`, `trip`).
+zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`, `watch`, `trip`). `sync --all` still fetches the gate zones, so `--gates` works from cache.
 
 ## Commands
 
