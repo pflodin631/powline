@@ -20,7 +20,7 @@ New to this? Do these steps in order. Type each command in a terminal and press 
    `git clone https://github.com/pflodin631/powline.git && cd powline`
 3. **Set it up.** This takes a minute the first time.
    `uv sync`
-4. **Tell it where you live (optional).** Run `cp env.example .env`, open `.env` in a text editor, remove the `#`
+4. **Tell it where you live (optional).** Run `cp .env.example .env`, open `.env` in a text editor, remove the `#`
    in front of `HOME_LAT` and `HOME_LON`, and put in your own numbers. Without this, powline looks at every zone in
    Colorado.
 5. **See which zones look good this weekend.**
@@ -45,7 +45,7 @@ Needs [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
 ```sh
 uv sync                                  # install
-cp env.example .env                     # optional: Telegram, home location, region
+cp .env.example .env                     # optional: Telegram, home location, region
 uv run powline rank                      # rank zones for the coming weekend (Saturday + Sunday tables)
 uv run powline rank sunday -r front-range
 uv run powline rank --date 12/12         # one specific day (also 12/12/2026 or 2026-12-12)
