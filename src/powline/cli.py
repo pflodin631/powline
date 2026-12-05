@@ -217,6 +217,22 @@ def plan(
         console.print(line, style="bold red")
 
 
+@app.command()
+def export(
+    zone_slug: str | None = typer.Argument(None, help="Zone slug (or use --all)"),
+    all_: bool = typer.Option(False, "--all", help="Every zone, resort gates included"),
+) -> None:
+    """Write Plan A / Plan B / recon pins as one GPX file (import into CalTopo, Garmin, etc.)."""
+    if bool(zone_slug) == all_:
+        raise typer.BadParameter("give a zone slug or --all")
+    zones = _catalog() if all_ else (_zone(zone_slug or ""),)
+    out = Path(Settings().output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / f"powline-{'all' if all_ else zone_slug}.gpx"
+    path.write_text(briefing.export_gpx(zones))
+    console.print(f"Wrote {path} ({len(zones)} zone{'s' * (len(zones) != 1)})")
+
+
 def _send(text: str) -> bool:
     try:
         return briefing.send_telegram(Settings(), text)

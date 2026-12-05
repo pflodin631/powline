@@ -93,6 +93,7 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 | `powline rank [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
+| `powline export <zone> \| --all` | Writes `output/powline-<zone>.gpx` (or `powline-all.gpx`, gates and your own spots included): Plan A, Plan B and recon pins as waypoints, ready to import into CalTopo, Garmin Explore or any GPX app. Offline, no sync needed |
 | `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Telegram briefing (skipped if token/chat id unset) |
 | `powline watch [--threshold-in 6.0] [--no-sync] [--all] [--gates]` | Weekend powder alarm for zones within `MAX_RADIUS_MI` of home (every zone with `--all` or no home; ignores region): Telegram only when a new trigger fires, otherwise silent |
 | `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS\|RECON] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
