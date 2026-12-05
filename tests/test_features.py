@@ -33,10 +33,7 @@ runner = CliRunner()
 def test_gate_falls_back_to_inbounds_with_flat_penalty() -> None:
     z = BY_SLUG["loveland-gate"]
     open_, closed, high = (assess(z, props(n), TEL, STORM) for n in (2, 3, 4))
-    assert open_.plan == "A" and open_.band_m == (
-        min(z.treeline_m, z.plan_a.elev_m),
-        max(z.treeline_m, z.plan_a.elev_m),
-    )
+    assert open_.plan == "A" and open_.band_m == (z.exit_elev_m, z.plan_a.elev_m)
     assert closed.plan == high.plan == "INBOUNDS" and closed.line_label == INBOUNDS and not closed.safe_aspects
     assert open_.score - closed.score == 4 and closed.score == high.score
     s = Settings()
@@ -254,3 +251,9 @@ def test_trip_skips_days_past_the_forecast(env: Path) -> None:
     assert "skipped: Thu 12-10, Fri 12-11" in r.output and "Tue 12-08 to Wed 12-09" in r.output
     r = runner.invoke(app, ["trip", "--start", "2026-12-10"])
     assert r.exit_code == 1 and "No forecast" in r.output
+
+
+def test_exit_elev_sets_band_without_plan_b() -> None:
+    z = BY_SLUG["molas-pass"]
+    assert z.plan_b is None and z.exit_elev_m is not None
+    assert assess(z, props(2), TEL, STORM).band_m == (z.exit_elev_m, z.plan_a.elev_m)

@@ -52,6 +52,7 @@ class Zone:
     treeline_m: int = TREELINE_M  # regional; Plan B must sit below it
     local_beta: str = ""  # one practical local note (verified zones only)
     plan_b: Spot | None = None  # <30 deg below-treeline gladed fallback; None for resort gates
+    exit_elev_m: int | None = None  # bottom of the descent when there is no Plan B (road / trailhead)
     gate: bool = False  # resort boundary gate: excluded from rankings unless --gates
     resort_pass: str = ""  # Ikon / Epic / Independent (gates only)
     recon: bool = False  # conditions-only spot: plan_a is one <30° pin, never a Plan A/B recommendation
@@ -416,6 +417,7 @@ ZONES: tuple[Zone, ...] = (
             "High-alpine San Juan terrain off US-550 with wind-loaded bowls and cliff bands; check CDOT highway "
             "conditions and treat as a steep-only objective."
         ),
+        exit_elev_m=3261,
         verified=True,
     ),
     Zone(
@@ -456,6 +458,7 @@ ZONES: tuple[Zone, ...] = (
             "Exit east off The Ridge boundary toward Pass Lake onto US-6 switchbacks; "
             "requires a shuttle car or hitchhike back up, and gates close mid-afternoon."
         ),
+        exit_elev_m=3505,
         verified=True,
         gate=True,
         resort_pass="Independent",
@@ -477,6 +480,7 @@ ZONES: tuple[Zone, ...] = (
             "Drop west off the Montezuma Bowl boundary toward Montezuma Rd (CR 5); "
             "requires a shuttle car or ride back to A-Basin, and gates close mid-afternoon."
         ),
+        exit_elev_m=2960,
         verified=True,
         gate=True,
         resort_pass="Ikon",
@@ -499,6 +503,7 @@ ZONES: tuple[Zone, ...] = (
             "trend left (north) in the lower trees below 10,400 ft to hit the highway straightaway "
             "instead of the steep hairpin cut."
         ),
+        exit_elev_m=2960,
         verified=True,
         gate=True,
         resort_pass="Ikon",
@@ -520,6 +525,7 @@ ZONES: tuple[Zone, ...] = (
             "Exit south off Game Point / Grand Traverse into Game Creek; "
             "3-mile runout ends on Taylor St in Minturn (shuttle car required) and gates typically close by 14:30."
         ),
+        exit_elev_m=2396,
         verified=True,
         gate=True,
         resort_pass="Epic",

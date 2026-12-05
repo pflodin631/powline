@@ -87,7 +87,10 @@ def _day(day: str) -> date:
 
 
 def _iso(value: str) -> date:
-    """YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (the year that puts it nearest today, so 01/03 in December is next January)."""
+    """YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD.
+
+    A bare MM/DD takes the year that puts it nearest today, so 01/03 in December is next January.
+    """
     if value.count("-") == 1:  # MM-DD; YYYY-MM-DD has two dashes
         value = value.replace("-", "/")
     try:
@@ -187,7 +190,9 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
 @app.command()
 def plan(
     zone_slug: str,
-    date_: str | None = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (default: coming Saturday)"),
+    date_: str | None = typer.Option(
+        None, "--date", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (default: coming Saturday)"
+    ),
     partner: str = typer.Option("", "--partner", help="Touring partner's name (optional)"),
 ) -> None:
     """Write the Markdown briefing (.md) and GPX waypoints for a zone."""
