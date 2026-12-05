@@ -95,11 +95,12 @@ STORM3 = Storm(0, 0, 8000, "steady", 20.0, 19.0, 270, 30.0, False, 3.0, 34, 19, 
 def test_wind_and_fcst_and_base_formats() -> None:
     a = _assessment(TEL8, STORM3)
     assert briefing.wind_text(a) == "19G34 mph W"
-    assert briefing.snow_text(a) == '8" base (+0.4" / +0.0")'
+    assert briefing.snow_text(a) == '8" (+0.4" / +0.0")'
     assert briefing.fcst_text(a) == '+3" fcst'
     calm = replace(STORM3, day_peak_mph=28)  # 9 mph over: no G
     assert briefing.wind_text(_assessment(TEL8, calm)) == "19 mph W"
     assert briefing.fcst_text(_assessment(TEL8, replace(STORM3, forecast_snow_in=0.4))) == ""
+    assert briefing.fcst_text(_assessment(TEL8, replace(STORM3, forecast_snow_in=0.5))) == ""  # rounds to 0"
     assert briefing.fcst_text(_assessment(TEL8, replace(STORM3, forecast_snow_in=None))) == ""
 
 

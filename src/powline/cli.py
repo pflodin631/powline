@@ -16,7 +16,7 @@ from rich.table import Table
 from . import briefing
 from .config import Settings
 from .db import DB
-from .scoring import Assessment
+from .scoring import NO_TOUR, NO_UNLOADED, Assessment
 from .service import (
     NoData,
     Outlook,
@@ -167,7 +167,7 @@ def rank(
 def _rank_table(tour: date, rows: list[Assessment]) -> None:
     t = Table(title=f"Colorado zones: {tour:%A %Y-%m-%d}")
     for col in ("Zone", "Score", "CAIC", "Base (72h SWE / depth)", "Ridge wind", "Safe aspect / band (ft)", "Plan"):
-        t.add_column(col)
+        t.add_column(col, no_wrap=True)
     for a in rows:
         t.add_row(
             escape(a.zone.name)
@@ -175,16 +175,18 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
             + ("" if a.zone.verified else " [yellow](unverified)[/yellow]"),
             f"{a.score:.0f}",
             a.danger_label,
-            briefing.snow_text(a) + (f" [cyan]{x}[/cyan]" if (x := briefing.fcst_text(a)) else ""),
+            briefing.snow_text(a)
+            + (f" [cyan]{x.removesuffix(' fcst')}[/cyan]" if (x := briefing.fcst_text(a)) else ""),
             briefing.wind_text(a) + (" [red]SLAB[/red]" if a.storm.slab_risk else ""),
             "-"
             if not a.safe_aspects
-            else f"{briefing.safe_text(a)} {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
-            a.line_label,
+            else ("[yellow]{}*[/yellow]" if NO_UNLOADED in a.flags else "{}").format("/".join(a.safe_aspects))
+            + f" {briefing.ft(a.band_m[0]):,}-{briefing.ft(a.band_m[1]):,}",
+            "NO TOUR (High/Extreme)" if a.line_label == NO_TOUR else a.line_label,
         )
     console.print(t)
     for line in briefing.alert_lines(rows):
-        console.print(line, style="bold red")
+        console.print(line.replace("wind-loaded:", "wind-loaded (*):"), style="bold red")
 
 
 @app.command()
@@ -320,7 +322,7 @@ def log(
     if list_:
         t = Table(title="Field log: actual vs predicted")
         for col in ("Date", "Zone", "Plan", "Quality", "Predicted", "CAIC", 'Base"', '72h SWE"', "Wind", "Notes"):
-            t.add_column(col)
+            t.add_column(col, no_wrap=True)
         names = {z.slug: z.name for z in _catalog()}
         for r in db.tour_logs():
             name = names.get(str(r["zone_slug"]), str(r["zone_slug"]))
@@ -389,7 +391,7 @@ def trip(
     regions = trip_regions(list(zip(window, _rows(window, _zones(None, True, gates)), strict=True)))
     t = Table(title=f"Road trip: {window[0]:%a %m-%d} to {window[-1]:%a %m-%d}")
     for col in ("Region", "Avg score", "Peak zone", "Peak day", "Cum. fcst snow"):
-        t.add_column(col)
+        t.add_column(col, no_wrap=True)
     for r in regions:
         t.add_row(
             r.region, f"{r.avg_score:.0f}", f"{r.peak.zone.name} ({r.peak.score:.0f})", f"{r.peak_day:%a %m-%d}",
