@@ -131,7 +131,7 @@ def _sync(db: DB, zs: tuple[Zone, ...], quiet: bool = False) -> None:
 @app.command()
 def sync(region: str | None = REGION, all_: bool = ALL) -> None:
     """Fetch CAIC, SNOTEL and Open-Meteo data into DuckDB."""
-    zs, db = _zones(region, all_), _db()
+    zs, db = _zones(region, all_, gates=all_), _db()  # --all means the whole catalog, gates included
     try:
         _sync(db, zs)
     except (httpx.HTTPError, ValueError) as e:
