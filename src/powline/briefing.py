@@ -43,14 +43,14 @@ def ahead_text(w: Storm) -> str:
 
 def fcst_text(a: Assessment) -> str:
     f = a.forecast_snow_in
-    return f'+{f:.0f}" fcst' if f is not None and f >= 0.5 else ""
+    return f'+{f:.0f}" fcst' if f is not None and round(f) > 0 else ""  # round(0.5) == 0: never print +0"
 
 
 def snow_text(a: Assessment) -> str:
-    """e.g. '8" base (+0.4" / +0.0")'; base omitted when unknown."""
+    """e.g. '8" (+0.4" / +0.0")'; base omitted when unknown."""
     t = a.tel
     delta = f"{fmt(t.swe[2])} / {fmt(t.depth[2])}" if t else "n/a"
-    return delta if a.base_depth_in is None else f'{a.base_depth_in:.0f}" base ({delta})'
+    return delta if a.base_depth_in is None else f'{a.base_depth_in:.0f}" ({delta})'
 
 
 def _spot_text(s: Spot) -> str:
