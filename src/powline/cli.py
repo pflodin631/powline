@@ -2,7 +2,7 @@ import asyncio
 import re
 import statistics
 import sys
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 import duckdb
@@ -25,9 +25,11 @@ from .service import (
     needs_sync,
     next_weekday,
     run_sync,
+    span_dates,
     trip_regions,
     trip_start,
     watch_triggers,
+    week_dates,
     weekend_dates,
 )
 from .sources import FORECAST_DAYS, fetch_stations, haversine_km, measure_spot, nearest_station, now_local
@@ -39,6 +41,9 @@ REGION = typer.Option(None, "--region", "-r", help="Region slug, overrides the h
 ALL = typer.Option(False, "--all", help="Every zone in the catalog, ignoring home radius and region")
 DAY = typer.Argument(None, help="Weekday name (default: the coming weekend, Saturday + Sunday)")
 DATE = typer.Option(None, "--date", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD, a single day (overrides DAY)")
+WEEK = typer.Option(None, "--week", help="Whole week (Mon-Sun): 'this', 'next', or any date to get the week around it")
+FROM = typer.Option(None, "--from", help="Start of a date range (same formats as --date); needs --to")
+TO = typer.Option(None, "--to", help="End of a date range, inclusive; needs --from")
 GATES = typer.Option(False, "--gates", help="Include resort boundary gate zones (excluded by default)")
 err = Console(stderr=True)
 
@@ -114,8 +119,30 @@ def _ymd(y: int, m: int, d: int) -> date | None:
         return None
 
 
-def _days(day: str | None, date_: str | None) -> list[date]:
-    return [_iso(date_)] if date_ else [_day(day)] if day else weekend_dates(now_local().date())
+def _days(
+    day: str | None, date_: str | None, week: str | None = None, from_: str | None = None, to: str | None = None
+) -> list[date]:
+    if bool(from_) != bool(to):
+        raise typer.BadParameter("--from and --to go together")
+    if sum(map(bool, (day, date_, week, from_))) > 1:
+        raise typer.BadParameter("use only one of DAY, --date, --week, --from/--to")
+    today = now_local().date()
+    if from_ and to:
+        a, b = _iso(from_), _iso(to)
+        if b < a:
+            raise typer.BadParameter("--to is before --from")
+        days = span_dates(a, b)
+    elif week:
+        anchor = {"this": today, "next": today + timedelta(days=7)}.get(week.lower()) or _iso(week)
+        days = week_dates(anchor)
+    else:
+        return [_iso(date_)] if date_ else [_day(day)] if day else weekend_dates(today)
+    last = today + timedelta(days=FORECAST_DAYS - 1)  # no forecast outside today..last
+    if not (kept := [d for d in days if today <= d <= last]):
+        raise typer.BadParameter(f"nothing to show: forecasts only cover {today} to {last}")
+    if kept != days:
+        err.print(f"Showing {kept[0]} to {kept[-1]}: forecasts only cover {today} to {last}.", style="dim")
+    return kept
 
 
 def _sync(db: DB, zs: tuple[Zone, ...], quiet: bool = False) -> list[str]:
@@ -167,10 +194,17 @@ def _rows(days: list[date], zones: tuple[Zone, ...]) -> tuple[list[list[Assessme
 
 @app.command()
 def rank(
-    day: str | None = DAY, date_: str | None = DATE, region: str | None = REGION, all_: bool = ALL, gates: bool = GATES
+    day: str | None = DAY,
+    date_: str | None = DATE,
+    week: str | None = WEEK,
+    from_: str | None = FROM,
+    to: str | None = TO,
+    region: str | None = REGION,
+    all_: bool = ALL,
+    gates: bool = GATES,
 ) -> None:
-    """Rank all zones for the weekend, a weekday or a date."""
-    days = _days(day, date_)
+    """Rank all zones for the weekend, a weekday, a date, a whole week or a date range."""
+    days = _days(day, date_, week, from_, to)
     rows, failed = _rows(days, _zones(region, all_, gates))
     for tour, r in zip(days, rows, strict=True):
         _rank_table(tour, r)
@@ -260,10 +294,17 @@ def _send(text: str) -> bool:
 
 @app.command()
 def notify(
-    day: str | None = DAY, date_: str | None = DATE, region: str | None = REGION, all_: bool = ALL, gates: bool = GATES
+    day: str | None = DAY,
+    date_: str | None = DATE,
+    week: str | None = WEEK,
+    from_: str | None = FROM,
+    to: str | None = TO,
+    region: str | None = REGION,
+    all_: bool = ALL,
+    gates: bool = GATES,
 ) -> None:
     """Send the briefing to Telegram (if configured): the whole weekend in one message by default."""
-    days = _days(day, date_)
+    days = _days(day, date_, week, from_, to)
     rows, failed = _rows(days, _zones(region, all_, gates))
     text = briefing.telegram_text(list(zip(days, rows, strict=True)))
     if failed:  # the phone message must not look fresh

@@ -8,6 +8,7 @@
   `sync` lists the failures and exits 1.
 
 ### Added
+- `rank` and `notify` take `--week this|next|<date>` (the Monday-Sunday week containing that date) and `--from`/`--to` for an inclusive date range. Days in the past or beyond the 7-day forecast are dropped with a note.
 - `rank`, `plan`, `trip` and `watch` print a red `DATA NOT UP TO DATE` banner naming each source that failed to refresh (once per run); `notify` also adds it to the Telegram message.
 
 ## 0.8.0 - 2026-12-04

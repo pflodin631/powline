@@ -49,12 +49,16 @@ cp .env.example .env                     # optional: Telegram, home location, re
 uv run powline rank                      # rank zones for the coming weekend (Saturday + Sunday tables)
 uv run powline rank sunday -r front-range
 uv run powline rank --date 12/12         # one specific day (also 12/12/2026 or 2026-12-12)
+uv run powline rank --week next          # whole Mon-Sun week: this, next, or a date (12/20)
+uv run powline rank --from 12/10 --to 12/14   # inclusive date range
 uv run powline plan berthoud-pass        # write .md + .gpx to output/ for the coming Saturday
 uv run powline plan berthoud-pass --date 2026-12-12 --partner "Sam"
 ```
 
 For `rank` and `notify` the day is optional: without a day or `--date` they cover the coming weekend (Saturday and
 Sunday on weekdays, today and tomorrow on Saturday, today on Sunday), and `notify` sends both days in one message.
+For a longer look use `--week this|next|<date>` (the Monday-Sunday week containing that date) or
+`--from 12/10 --to 12/14` (inclusive range). Days in the past or beyond the 7-day forecast are dropped, with a note.
 `plan` defaults to the coming Saturday. `rank`, `notify` and `plan` fetch fresh data themselves when the cache is
 missing or older than 1 h, so you rarely need to run `powline sync` (it is there for timers and early refreshes).
 If a source fails they use its cached data and print a red `DATA NOT UP TO DATE` banner naming each failed source (once, after the tables; `notify` also adds it to the Telegram message, and `watch` prints it to stderr so cron mails it).
@@ -90,11 +94,11 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 | Command | What it does |
 | --- | --- |
 | `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo concurrently into `data/powline.duckdb`; a failing source doesn't stop the rest, is listed loudly, and makes the command exit 1; drops CAIC and forecast snapshots older than 7 days |
-| `powline rank [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
+| `powline rank [day \| --date D \| --week this\|next\|D \| --from D --to D] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
 | `powline export <zone> \| --all` | Writes `output/powline-<zone>.gpx` (or `powline-all.gpx`, gates and your own spots included): Plan A, Plan B and recon pins as waypoints, ready to import into CalTopo, Garmin Explore or any GPX app. Offline, no sync needed |
-| `powline notify [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Telegram briefing (skipped if token/chat id unset) |
+| `powline notify [day \| --date D \| --week this\|next\|D \| --from D --to D] [-r R \| --all] [--gates]` | Telegram briefing (skipped if token/chat id unset) |
 | `powline watch [--threshold-in 6.0] [--no-sync] [--all] [--gates]` | Weekend powder alarm for zones within `MAX_RADIUS_MI` of home (every zone with `--all` or no home; ignores region): Telegram only when a new trigger fires, otherwise silent |
 | `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS\|RECON] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
 | `powline log --list` | Table of logged quality vs predicted score |

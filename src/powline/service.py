@@ -139,6 +139,16 @@ def weekend_dates(today: date) -> list[date]:
     return [today] if today.weekday() == 6 else [sat, sat + timedelta(days=1)]
 
 
+def week_dates(anchor: date) -> list[date]:
+    """Monday to Sunday of the week containing anchor."""
+    mon = anchor - timedelta(days=anchor.weekday())
+    return [mon + timedelta(days=i) for i in range(7)]
+
+
+def span_dates(start: date, end: date) -> list[date]:
+    return [start + timedelta(days=i) for i in range((end - start).days + 1)]
+
+
 @dataclass(frozen=True)
 class Outlook:
     zone: str

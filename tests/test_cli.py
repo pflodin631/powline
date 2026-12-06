@@ -224,6 +224,22 @@ def test_rank_and_notify_default_to_the_weekend(env: Path) -> None:
     assert r.exit_code == 0 and "\nSaturday\n" in r.output and "\nSunday\n" in r.output
 
 
+def test_week_and_range_days(env: Path) -> None:  # env pins today (Thursday) to 2026-12-03
+    d = lambda *a: [date(2026, 12, x) for x in a]  # noqa: E731
+    assert cli._days(None, None, "this") == d(3, 4, 5, 6)  # past Mon-Wed dropped
+    assert cli._days(None, None, "next") == d(7, 8, 9)  # clipped at the 7-day forecast edge
+    assert cli._days(None, None, "12/09") == d(7, 8, 9)
+    assert cli._days(None, None, None, "12/04", "12/05") == d(4, 5)
+    for bad in [
+        ("fri", None, "this", None, None),
+        (None, None, None, "12/04", None),
+        (None, None, None, "12/05", "12/04"),
+        (None, None, "12/25", None, None),
+    ]:
+        with pytest.raises(typer.BadParameter):
+            cli._days(*bad)
+
+
 def test_date_accepts_slashes(env: Path) -> None:  # env pins today to 2026-12-03
     assert cli._iso("12/05") == cli._iso("12/05/2026") == cli._iso("2026-12-05") == date(2026, 12, 5)
     assert cli._iso("01/03") == cli._iso("01-03") == date(2027, 1, 3)  # nearest year: next January
