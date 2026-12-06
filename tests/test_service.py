@@ -155,3 +155,15 @@ def test_markdown_shows_local_beta_and_tactical_notes(env: Path) -> None:
     assert f"- Local beta: {BY_SLUG['berthoud-pass'].local_beta}" in md
     assert "## Tactical notes\n- W wind loads all Plan A aspects (E/NE)" in md
     assert "- Freezing level rises above Plan A" in md
+
+
+async def test_sync_survives_a_dead_source() -> None:
+    db = await _synced()
+    with respx.mock:
+        respx.get(sources.CAIC_URL).respond(content=raw("caic_map_layer.json"))
+        respx.get(f"{sources.AWDB}/data").mock(side_effect=httpx.ConnectError("down"))
+        respx.get(sources.OPEN_METEO_URL).respond(content=raw("open_meteo.json"))
+        async with httpx.AsyncClient() as c:
+            log, failed = await run_sync(db, c, NOW)
+    assert len(failed) == 1 and "SNOTEL" in failed[0]
+    assert any(line.startswith("Open-Meteo") for line in log)

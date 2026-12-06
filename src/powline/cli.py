@@ -118,14 +118,30 @@ def _days(day: str | None, date_: str | None) -> list[date]:
     return [_iso(date_)] if date_ else [_day(day)] if day else weekend_dates(now_local().date())
 
 
+SYNC_FAILURES: list[str] = []  # sources that failed this run; shown loudly under the tables
+
+
 def _sync(db: DB, zs: tuple[Zone, ...], quiet: bool = False) -> None:
-    async def go() -> list[str]:
+    async def go() -> tuple[list[str], list[str]]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
             return await run_sync(db, client, now_local(), zs)
 
-    for line in asyncio.run(go()):
+    log, failed = asyncio.run(go())
+    SYNC_FAILURES[:] = failed
+    for line in log:
         if not quiet:
             console.print(line)
+
+
+def _sync_banner() -> None:
+    """Loudly list data that could not be refreshed (cached values, if any, are being used)."""
+    if SYNC_FAILURES:
+        err.print(
+            "!!! DATA NOT UP TO DATE: these sources failed to sync, showing cached data where any !!!",
+            style="bold white on red",
+        )
+        for f in SYNC_FAILURES:
+            err.print(f"  !!! {escape(f)}", style="bold red")
 
 
 @app.command()
@@ -137,6 +153,9 @@ def sync(region: str | None = REGION, all_: bool = ALL) -> None:
     except (httpx.HTTPError, ValueError) as e:
         console.print(f"[red]sync failed:[/red] {e}")
         raise typer.Exit(1) from None
+    if SYNC_FAILURES:
+        _sync_banner()
+        raise typer.Exit(1)
 
 
 def _rows(days: list[date], zones: tuple[Zone, ...]) -> list[list[Assessment]]:
@@ -191,6 +210,7 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
     console.print(t)
     for line in briefing.alert_lines(rows):
         console.print(line.replace("wind-loaded:", "wind-loaded (*):"), style="bold red")
+    _sync_banner()
 
 
 @app.command()
@@ -215,6 +235,7 @@ def plan(
         console.print("Unverified zone: check the .gpx pins on CalTopo before touring.", style="yellow")
     for line in briefing.alert_lines([a]):
         console.print(line, style="bold red")
+    _sync_banner()
 
 
 @app.command()

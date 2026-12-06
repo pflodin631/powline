@@ -25,33 +25,64 @@ REFRESH_AFTER = timedelta(hours=1)  # age that triggers an auto-sync before repo
 KEEP = timedelta(days=7)  # well past watch's ~20h CAIC lookback
 
 
-async def run_sync(db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequence[Zone] = ZONES) -> list[str]:
-    """Fetch everything and snapshot it. Returns human-readable log lines."""
-    log: list[str] = []
-    features = await fetch_caic(client)
-    db.save_caic(features, now)
-    log.append(f"CAIC: {len(features)} zone polygons")
+async def run_sync(
+    db: DB, client: httpx.AsyncClient, now: datetime, zones: Sequence[Zone] = ZONES
+) -> tuple[list[str], list[str]]:
+    """Fetch everything concurrently and snapshot it. One failing source never stops the others.
 
-    new = [z for z in zones if not db.station_known(z.slug, z.plan_a.lat, z.plan_a.lon)]
-    if new:  # resolve each zone's station once; "none nearby" is cached too
-        stations = await fetch_stations(client)
-        for z in new:
-            st = nearest_station(stations, z.plan_a.lat, z.plan_a.lon)
-            db.save_station(z.slug, z.plan_a.lat, z.plan_a.lon, st)
-            if st is None:
-                log.append(f"SNOTEL: no station near {z.name}")
-    triplets = sorted({s[0] for z in zones if (s := db.station_for(z.slug))})
-    if triplets:
-        for triplet, obs in (await fetch_snotel(client, triplets, now.date())).items():
-            db.save_obs(triplet, obs)
-        log.append(f"SNOTEL: {len(triplets)} stations")
+    Returns (log lines, failed sources); a failed source keeps its cached data.
+    """
+    bad = (httpx.HTTPError, ValueError)  # ValueError covers bad JSON and pydantic validation
 
-    results = await asyncio.gather(*(fetch_forecast(client, z) for z in zones))
-    for z, (_, raw) in zip(zones, results, strict=True):
-        db.save_forecast(z.slug, raw, now)
-    log.append(f"Open-Meteo: {len(results)} zones")
+    async def caic() -> tuple[list[str], list[str]]:
+        try:
+            features = await fetch_caic(client)
+        except bad as e:
+            return [], [f"CAIC avalanche ratings ({e})"]
+        db.save_caic(features, now)
+        return [f"CAIC: {len(features)} zone polygons"], []
+
+    async def snotel() -> tuple[list[str], list[str]]:  # stations must resolve before their data can be fetched
+        log: list[str] = []
+        failed: list[str] = []
+        new = [z for z in zones if not db.station_known(z.slug, z.plan_a.lat, z.plan_a.lon)]
+        if new:  # resolve each zone's station once; "none nearby" is cached too
+            try:
+                stations = await fetch_stations(client)
+                for z in new:
+                    st = nearest_station(stations, z.plan_a.lat, z.plan_a.lon)
+                    db.save_station(z.slug, z.plan_a.lat, z.plan_a.lon, st)
+                    if st is None:
+                        log.append(f"SNOTEL: no station near {z.name}")
+            except bad as e:
+                failed.append(f"SNOTEL station lookup ({e})")
+        triplets = sorted({s[0] for z in zones if (s := db.station_for(z.slug))})
+        if triplets:
+            try:
+                for triplet, obs in (await fetch_snotel(client, triplets, now.date())).items():
+                    db.save_obs(triplet, obs)
+                log.append(f"SNOTEL: {len(triplets)} stations")
+            except bad as e:
+                failed.append(f"SNOTEL snow depth/SWE ({e})")
+        return log, failed
+
+    async def forecasts() -> tuple[list[str], list[str]]:
+        results = await asyncio.gather(*(fetch_forecast(client, z) for z in zones), return_exceptions=True)
+        failed: list[str] = []
+        ok = 0
+        for z, res in zip(zones, results, strict=True):
+            if isinstance(res, BaseException):
+                if not isinstance(res, bad):
+                    raise res
+                failed.append(f"Open-Meteo forecast for {z.name} ({res})")
+            else:
+                db.save_forecast(z.slug, res[1], now)
+                ok += 1
+        return [f"Open-Meteo: {ok} zones"], failed
+
+    parts = await asyncio.gather(caic(), snotel(), forecasts())
     db.prune(now - KEEP)  # sync clock, not DuckDB NOW(): stored times are naive Denver local
-    return log
+    return [x for log, _ in parts for x in log], [x for _, failed in parts for x in failed]
 
 
 def assess_all(
