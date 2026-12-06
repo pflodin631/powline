@@ -57,7 +57,7 @@ For `rank` and `notify` the day is optional: without a day or `--date` they cove
 Sunday on weekdays, today and tomorrow on Saturday, today on Sunday), and `notify` sends both days in one message.
 `plan` defaults to the coming Saturday. `rank`, `notify` and `plan` fetch fresh data themselves when the cache is
 missing or older than 1 h, so you rarely need to run `powline sync` (it is there for timers and early refreshes).
-If a source fails they use its cached data and print a red `DATA NOT UP TO DATE` banner under the table naming each failed source (`rank` and `plan`).
+If a source fails they use its cached data and print a red `DATA NOT UP TO DATE` banner naming each failed source (once, after the tables; `notify` also adds it to the Telegram message, and `watch` prints it to stderr so cron mails it).
 
 Settings live in `.env` (all optional):
 

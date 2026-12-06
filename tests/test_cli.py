@@ -122,9 +122,29 @@ def test_stale_cache_is_flagged_on_rank(env: Path, monkeypatch: pytest.MonkeyPat
     mock_all()
     assert runner.invoke(app, ["sync"]).exit_code == 0
     monkeypatch.setattr(cli, "now_local", lambda: NOW.replace(day=6))
-    monkeypatch.setattr(cli, "_sync", lambda *_: (_ for _ in ()).throw(httpx.ConnectError("offline")))
+    respx.get(sources.CAIC_URL).mock(side_effect=httpx.ConnectError("offline"))
+    respx.get(f"{sources.AWDB}/data").mock(side_effect=httpx.ConnectError("offline"))
+    respx.get(sources.OPEN_METEO_URL).mock(side_effect=httpx.ConnectError("offline"))
     r = runner.invoke(app, ["rank", "saturday"], env={"COLUMNS": "240"})
     assert "Forecast >12h old" in r.output and "CAIC rating expired" in r.output
+    assert r.output.count("DATA NOT UP TO DATE") == 1
+
+
+@respx.mock
+def test_partial_sync_failure_exits_1_and_is_loud(env: Path) -> None:
+    mock_all()
+    respx.get(f"{sources.AWDB}/data").mock(side_effect=httpx.ConnectError("down"))
+    r = runner.invoke(app, ["sync", "-r", "front-range"])
+    assert r.exit_code == 1 and "DATA NOT UP TO DATE" in r.output and "SNOTEL" in r.output
+    assert "Open-Meteo:" in r.output  # the other sources still ran
+
+
+@respx.mock
+def test_notify_message_says_when_data_is_stale(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    mock_all()
+    respx.get(f"{sources.AWDB}/data").mock(side_effect=httpx.ConnectError("down"))
+    r = runner.invoke(app, ["notify", "-r", "front-range"])
+    assert r.exit_code == 0 and "DATA NOT UP TO DATE" in r.output
 
 
 @respx.mock

@@ -167,3 +167,37 @@ async def test_sync_survives_a_dead_source() -> None:
             log, failed = await run_sync(db, c, NOW)
     assert len(failed) == 1 and "SNOTEL" in failed[0]
     assert any(line.startswith("Open-Meteo") for line in log)
+
+
+async def test_sync_survives_one_dead_forecast_zone() -> None:
+    db = DB(":memory:")
+    zs = (BY_SLUG["jones-pass"], BY_SLUG["berthoud-pass"])
+
+    def forecast(req: httpx.Request) -> httpx.Response:  # only Jones Pass is down
+        if req.url.params["latitude"].startswith(f"{zs[0].plan_a.lat:.2f}"[:5]):
+            raise httpx.ConnectError("down")
+        return httpx.Response(200, content=raw("open_meteo.json"))
+
+    with respx.mock:
+        respx.get(sources.CAIC_URL).respond(content=raw("caic_map_layer.json"))
+        respx.get(f"{sources.AWDB}/stations").respond(content=raw("snotel_stations.json"))
+        respx.get(f"{sources.AWDB}/data").respond(content=raw("snotel_data.json"))
+        respx.get(sources.OPEN_METEO_URL).mock(side_effect=forecast)
+        async with httpx.AsyncClient() as c:
+            log, failed = await run_sync(db, c, NOW, zs)
+    assert len(failed) == 1 and failed[0].startswith("Open-Meteo forecast for")
+    assert "Open-Meteo: 1 zones" in log
+    assert sum(db.load_forecast(z.slug) is not None for z in zs) == 1
+
+
+async def test_sync_survives_dead_caic() -> None:
+    db = DB(":memory:")
+    with respx.mock:
+        respx.get(sources.CAIC_URL).mock(side_effect=httpx.ConnectError("down"))
+        respx.get(f"{sources.AWDB}/stations").respond(content=raw("snotel_stations.json"))
+        respx.get(f"{sources.AWDB}/data").respond(content=raw("snotel_data.json"))
+        respx.get(sources.OPEN_METEO_URL).respond(content=raw("open_meteo.json"))
+        async with httpx.AsyncClient() as c:
+            log, failed = await run_sync(db, c, NOW, (BY_SLUG["jones-pass"],))
+    assert len(failed) == 1 and failed[0].startswith("CAIC")
+    assert any(x.startswith("Open-Meteo") for x in log)

@@ -78,7 +78,7 @@ async def run_sync(
             else:
                 db.save_forecast(z.slug, res[1], now)
                 ok += 1
-        return [f"Open-Meteo: {ok} zones"], failed
+        return [f"Open-Meteo: {ok} zones"] if ok else [], failed
 
     parts = await asyncio.gather(caic(), snotel(), forecasts())
     db.prune(now - KEEP)  # sync clock, not DuckDB NOW(): stored times are naive Denver local

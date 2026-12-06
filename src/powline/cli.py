@@ -118,29 +118,28 @@ def _days(day: str | None, date_: str | None) -> list[date]:
     return [_iso(date_)] if date_ else [_day(day)] if day else weekend_dates(now_local().date())
 
 
-SYNC_FAILURES: list[str] = []  # sources that failed this run; shown loudly under the tables
+def _sync(db: DB, zs: tuple[Zone, ...], quiet: bool = False) -> list[str]:
+    """Sync and return the sources that failed (their cached data, if any, stays in use)."""
 
-
-def _sync(db: DB, zs: tuple[Zone, ...], quiet: bool = False) -> None:
     async def go() -> tuple[list[str], list[str]]:
         async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
             return await run_sync(db, client, now_local(), zs)
 
     log, failed = asyncio.run(go())
-    SYNC_FAILURES[:] = failed
     for line in log:
         if not quiet:
             console.print(line)
+    return failed
 
 
-def _sync_banner() -> None:
+def _sync_banner(failed: list[str]) -> None:
     """Loudly list data that could not be refreshed (cached values, if any, are being used)."""
-    if SYNC_FAILURES:
+    if failed:
         err.print(
             "!!! DATA NOT UP TO DATE: these sources failed to sync, showing cached data where any !!!",
             style="bold white on red",
         )
-        for f in SYNC_FAILURES:
+        for f in failed:
             err.print(f"  !!! {escape(f)}", style="bold red")
 
 
@@ -148,26 +147,19 @@ def _sync_banner() -> None:
 def sync(region: str | None = REGION, all_: bool = ALL) -> None:
     """Fetch CAIC, SNOTEL and Open-Meteo data into DuckDB."""
     zs, db = _zones(region, all_, gates=all_), _db()  # --all means the whole catalog, gates included
-    try:
-        _sync(db, zs)
-    except (httpx.HTTPError, ValueError) as e:
-        console.print(f"[red]sync failed:[/red] {e}")
-        raise typer.Exit(1) from None
-    if SYNC_FAILURES:
-        _sync_banner()
+    if failed := _sync(db, zs):
+        _sync_banner(failed)
         raise typer.Exit(1)
 
 
-def _rows(days: list[date], zones: tuple[Zone, ...]) -> list[list[Assessment]]:
-    db = _db()
+def _rows(days: list[date], zones: tuple[Zone, ...]) -> tuple[list[list[Assessment]], list[str]]:
+    """Assessments per day, plus the sources that failed to refresh."""
+    db, failed = _db(), []
     if needs_sync(db, now_local(), zones):
         console.print("Cache missing or stale: syncing first...", style="dim")
-        try:
-            _sync(db, zones)
-        except (httpx.HTTPError, ValueError) as e:
-            err.print(f"[yellow]Auto-sync failed ({e}); using cached data if any.[/yellow]")
+        failed = _sync(db, zones)
     try:
-        return [assess_all(db, d, now_local(), zones, Settings().sport) for d in days]
+        return [assess_all(db, d, now_local(), zones, Settings().sport) for d in days], failed
     except NoData as e:
         console.print(f"[red]{e}[/red]")
         raise typer.Exit(1) from None
@@ -179,8 +171,10 @@ def rank(
 ) -> None:
     """Rank all zones for the weekend, a weekday or a date."""
     days = _days(day, date_)
-    for tour, rows in zip(days, _rows(days, _zones(region, all_, gates)), strict=True):
-        _rank_table(tour, rows)
+    rows, failed = _rows(days, _zones(region, all_, gates))
+    for tour, r in zip(days, rows, strict=True):
+        _rank_table(tour, r)
+    _sync_banner(failed)
 
 
 def _rank_table(tour: date, rows: list[Assessment]) -> None:
@@ -210,7 +204,6 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
     console.print(t)
     for line in briefing.alert_lines(rows):
         console.print(line.replace("wind-loaded:", "wind-loaded (*):"), style="bold red")
-    _sync_banner()
 
 
 @app.command()
@@ -224,7 +217,8 @@ def plan(
     """Write the Markdown briefing (.md) and GPX waypoints for a zone."""
     zone = _zone(zone_slug)
     tour, s = _iso(date_) if date_ else _day("saturday"), Settings()
-    a = _rows([tour], (zone,))[0][0]
+    rows, failed = _rows([tour], (zone,))
+    a = rows[0][0]
     out = Path(s.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
@@ -235,7 +229,7 @@ def plan(
         console.print("Unverified zone: check the .gpx pins on CalTopo before touring.", style="yellow")
     for line in briefing.alert_lines([a]):
         console.print(line, style="bold red")
-    _sync_banner()
+    _sync_banner(failed)
 
 
 @app.command()
@@ -270,7 +264,11 @@ def notify(
 ) -> None:
     """Send the briefing to Telegram (if configured): the whole weekend in one message by default."""
     days = _days(day, date_)
-    text = briefing.telegram_text(list(zip(days, _rows(days, _zones(region, all_, gates)), strict=True)))
+    rows, failed = _rows(days, _zones(region, all_, gates))
+    text = briefing.telegram_text(list(zip(days, rows, strict=True)))
+    if failed:  # the phone message must not look fresh
+        text += "\n\n<b>DATA NOT UP TO DATE</b>: " + briefing._e("; ".join(failed))
+    _sync_banner(failed)
     sent = _send(text)
     console.print("Sent to Telegram." if sent else "Telegram not configured; message was:\n" + briefing.plain(text))
 
@@ -321,10 +319,7 @@ def watch(
         raise typer.Exit(1)
     db, now = _db(), now_local()
     if not no_sync:
-        try:
-            _sync(db, zs, quiet=True)
-        except (httpx.HTTPError, ValueError) as e:
-            err.print(f"[yellow]Sync failed ({e}); using cached data if any.[/yellow]")
+        _sync_banner(_sync(db, zs, quiet=True))  # stderr: cron mails it
     try:
         hits = watch_triggers(db, weekend_dates(now.date()), now, zs, threshold_in, s.sport)
     except NoData as e:
@@ -429,7 +424,8 @@ def trip(
         raise typer.Exit(1)
     if dropped := [d for d in asked if d not in window]:
         console.print(f"Outside the forecast, skipped: {', '.join(f'{d:%a %m-%d}' for d in dropped)}", style="yellow")
-    regions = trip_regions(list(zip(window, _rows(window, _zones(None, True, gates)), strict=True)))
+    rows, failed = _rows(window, _zones(None, True, gates))
+    regions = trip_regions(list(zip(window, rows, strict=True)))
     t = Table(title=f"Road trip: {window[0]:%a %m-%d} to {window[-1]:%a %m-%d}")
     for col in ("Region", "Avg score", "Peak zone", "Peak day", "Cum. fcst snow"):
         t.add_column(col, no_wrap=True)
@@ -449,6 +445,7 @@ def trip(
                 f"(peak {r.peak.zone.name} {r.peak_day:%a})",
                 style="bold green",
             )
+    _sync_banner(failed)
 
 
 def _latlon(value: str, what: str) -> tuple[float, float]:

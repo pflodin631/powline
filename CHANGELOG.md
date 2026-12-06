@@ -8,7 +8,7 @@
   `sync` lists the failures and exits 1.
 
 ### Added
-- `rank` and `plan` print a red `DATA NOT UP TO DATE` banner naming each source that failed to refresh.
+- `rank`, `plan`, `trip` and `watch` print a red `DATA NOT UP TO DATE` banner naming each source that failed to refresh (once per run); `notify` also adds it to the Telegram message.
 
 ## 0.8.0 - 2026-12-04
 
