@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `sync` fetches CAIC, SNOTEL and Open-Meteo at the same time, so it takes about as long as the slowest source.
+- A failing source no longer aborts `sync`: the others still run and the failed one keeps its cached data.
+  `sync` lists the failures and exits 1.
+
+### Added
+- `rank` and `plan` print a red `DATA NOT UP TO DATE` banner naming each source that failed to refresh.
+
 ## 0.8.0 - 2026-12-04
 
 ### Added

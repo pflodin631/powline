@@ -57,7 +57,7 @@ For `rank` and `notify` the day is optional: without a day or `--date` they cove
 Sunday on weekdays, today and tomorrow on Saturday, today on Sunday), and `notify` sends both days in one message.
 `plan` defaults to the coming Saturday. `rank`, `notify` and `plan` fetch fresh data themselves when the cache is
 missing or older than 1 h, so you rarely need to run `powline sync` (it is there for timers and early refreshes).
-If the fetch fails they use cached data and flag it as stale.
+If a source fails they use its cached data and print a red `DATA NOT UP TO DATE` banner under the table naming each failed source (`rank` and `plan`).
 
 Settings live in `.env` (all optional):
 
@@ -89,7 +89,7 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 
 | Command | What it does |
 | --- | --- |
-| `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo into `data/powline.duckdb`; drops CAIC and forecast snapshots older than 7 days |
+| `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo concurrently into `data/powline.duckdb`; a failing source doesn't stop the rest, is listed loudly, and makes the command exit 1; drops CAIC and forecast snapshots older than 7 days |
 | `powline rank [day \| --date YYYY-MM-DD] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
