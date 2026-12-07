@@ -442,15 +442,20 @@ def resorts(
             )  # fmt: skip
         console.print(t)
     scope = "all (statewide)" if all_ else f"{rs[0].region} (use --region <name> or --all for statewide)"
-    live = sum(a.live for a in per_day[0])
+    shown = per_day[0]
+    live = sum(a.live for a in shown)
     console.print(f"Region: {scope}", markup=False)
     console.print("SNOTEL: " + ", ".join(sorted({i for r in rs for i in r.snotel_ids})), markup=False)
     console.print(
-        f"Lift/run counts: live from OnTheSnow for {live}/{len(rs)} resorts"
+        f"Lift/run counts: live from OnTheSnow for {live}/{len(shown)} resorts"
         if live
         else "Lift/run counts: unavailable, SNOTEL-only fallback",
         markup=False,
     )
+    if len(shown) < len(rs):
+        console.print(
+            f"{len(rs) - len(shown)} resort(s) not shown: no cached forecast (drop --no-sync).", style="yellow"
+        )
     _sync_banner(failed)
 
 

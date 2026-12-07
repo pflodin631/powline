@@ -283,7 +283,7 @@ class ResortAssessment:
 
 
 def _best(*xs: float | None) -> float:
-    return max((x for x in xs if x is not None), default=0.0)
+    return max([0.0, *(x for x in xs if x is not None)])  # SNOTEL depth deltas go negative as snow settles
 
 
 def score_resort(
@@ -312,7 +312,7 @@ def score_resort(
     )
 
     score = 25.0
-    score += min(30.0, 1.5 * snow24 + 0.5 * snow72 + 4 * (swe72 or 0.0))
+    score += min(30.0, 1.5 * snow24 + 0.5 * snow72 + 4 * max(0.0, swe72 or 0.0))
     score += min(25.0, 1.5 * (f24 or 0.0) + 0.5 * ((f48 or 0.0) - (f24 or 0.0)))
     score += 7.5 if open_frac is None else 15 * open_frac  # unknown terrain: assume half open
     score -= thin_base_penalty(base)
@@ -332,7 +332,8 @@ def score_resort(
         status, score = "Breezy", score - 5
     return ResortAssessment(
         resort, round(max(0.0, min(100.0, score)), 1), status, base,
-        None if open_frac is None else 100 * open_frac, swe72, snow72 or None, f24, f48, peak, open_frac is not None,
+        None if open_frac is None else 100 * open_frac, swe72, snow72 if tel or rep else None,
+        f24, f48, peak, open_frac is not None,
     )  # fmt: skip
 
 
