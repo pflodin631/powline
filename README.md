@@ -89,7 +89,8 @@ zones are left out of every ranking unless you pass `--gates` (`rank`, `notify`,
 
 Resort region for `powline resorts` (`front-range`, `central`, `northern`, `san-juan`): `--region` beats
 `POWLINE_RESORT_REGION` (read from the environment, not `.env`), which beats `default_resort_region = "central"` in
-`~/.config/powline/config.toml`, which beats `front-range`. `--all` shows all 17 resorts statewide.
+`~/.config/powline/config.toml` (set `POWLINE_CONFIG_FILE` in the environment to use another path), which beats
+`front-range`. `--all` shows all 17 resorts statewide.
 
 ## Commands
 
@@ -99,7 +100,7 @@ Resort region for `powline resorts` (`front-range`, `central`, `northern`, `san-
 | --- | --- |
 | `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo concurrently into `data/powline.duckdb`; a failing source doesn't stop the rest, is listed loudly, and makes the command exit 1; drops CAIC and forecast snapshots older than 7 days |
 | `powline rank [day \| --date D \| --week this\|next\|D \| --from D --to D] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
-| `powline resorts [-r R \| --all] [--pass ikon\|epic\|independent] [--date D] [--days 2] [--no-sync]` | Inbounds powder score (0-100) for Colorado resorts, one table per day: SNOTEL + mid-mountain Open-Meteo, plus live lift/run counts and 72h snow from OnTheSnow when reachable (SNOTEL-only otherwise). Default window: today + tomorrow, or Sat-Sun when run Thu/Fri. Ignores CAIC and wind-loading; gusts at the resort's wind-hold speed flag `WIND HOLD RISK`. Syncs only the selected resorts |
+| `powline resorts [-r R \| --all] [--pass ikon\|epic\|independent] [--date D] [--days 2] [--no-sync]` | Inbounds powder score (0-100) for Colorado resorts, one table per day: SNOTEL + mid-mountain Open-Meteo, plus live lift/run counts and 72h snow from OnTheSnow when reachable (SNOTEL-only otherwise). Default window: today + tomorrow, or Sat-Sun when run Thu/Fri. Ignores CAIC and wind-loading; gusts at the resort's wind-hold speed flag `WIND HOLD RISK`. Syncs only the selected resorts. A resort with no cached forecast is left out, with a yellow note giving the count; an unmeasured 72h snow shows `-` |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
 | `powline plan <zone> [--date YYYY-MM-DD] [--partner "Name"]` | Writes `output/<date>-<zone>.md` (briefing + check-in text) and `.gpx` |
 | `powline export <zone> \| --all` | Writes `output/powline-<zone>.gpx` (or `powline-all.gpx`, gates and your own spots included): Plan A, Plan B and recon pins as waypoints, ready to import into CalTopo, Garmin Explore or any GPX app. Offline, no sync needed |
