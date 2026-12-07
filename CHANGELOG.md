@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 - 2026-12-07
+
+### Fixed
+- Resort scores no longer drop when SNOTEL snow depth settles; an unmeasured 72h snow shows `-` instead of `0"`.
 
 ### Changed
 - `sync` fetches CAIC, SNOTEL and Open-Meteo at the same time, so it takes about as long as the slowest source.
@@ -8,6 +11,10 @@
   `sync` lists the failures and exits 1.
 
 ### Added
+- `powline resorts`: inbounds powder scores for 17 Colorado resorts from SNOTEL, mid-mountain Open-Meteo forecasts and
+  OnTheSnow lift/run counts. `--region` (or `POWLINE_RESORT_REGION` / `default_resort_region` in the config file),
+  `--all` for statewide, `--pass ikon|epic|independent`, `--date`, `--days` and `--no-sync`.
+- `powline export` writes zone pins as GPX.
 - `rank` and `notify` take `--week this|next|<date>` (the Monday-Sunday week containing that date) and `--from`/`--to` for an inclusive date range. Days in the past or beyond the 7-day forecast are dropped with a note.
 - `rank`, `plan`, `trip` and `watch` print a red `DATA NOT UP TO DATE` banner naming each source that failed to refresh (once per run); `notify` also adds it to the Telegram message.
 
