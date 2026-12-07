@@ -22,6 +22,9 @@ CREATE TABLE IF NOT EXISTS trip_logs (logged_at TIMESTAMP, zone_slug VARCHAR, tr
     red_flags VARCHAR, stance VARCHAR, line_quality INTEGER);  -- legacy prompt-driven log, kept for its data
 CREATE TABLE IF NOT EXISTS watch_alerts (alert_date DATE, zone_slug VARCHAR, trigger_type VARCHAR, sent_at TIMESTAMP,
     PRIMARY KEY (alert_date, zone_slug, trigger_type));
+CREATE TABLE IF NOT EXISTS resort_reports (slug VARCHAR, fetched_at TIMESTAMP, reported_base_in DOUBLE,
+    snow_24h_in DOUBLE, snow_72h_in DOUBLE, lifts_open DOUBLE, lifts_total DOUBLE, runs_open DOUBLE,
+    runs_total DOUBLE, PRIMARY KEY (slug, fetched_at));
 CREATE SEQUENCE IF NOT EXISTS tour_logs_id;
 CREATE TABLE IF NOT EXISTS tour_logs (id INTEGER PRIMARY KEY DEFAULT nextval('tour_logs_id'), logged_at TIMESTAMP,
     tour_date DATE, zone_slug VARCHAR, plan_ridden VARCHAR, snow_quality INTEGER, notes VARCHAR,
@@ -32,6 +35,11 @@ CREATE TABLE IF NOT EXISTS tour_logs (id INTEGER PRIMARY KEY DEFAULT nextval('to
 TOUR_LOG_COLS = (
     "logged_at", "tour_date", "zone_slug", "plan_ridden", "snow_quality", "notes", "predicted_score", "caic_level",
     "base_depth_in", "swe_72h_in", "day_wind_mph", "forecast_snow_in",
+)  # fmt: skip
+
+
+RESORT_REPORT_COLS = (
+    "reported_base_in", "snow_24h_in", "snow_72h_in", "lifts_open", "lifts_total", "runs_open", "runs_total",
 )  # fmt: skip
 
 
@@ -100,6 +108,20 @@ class DB:
         """Drop CAIC and forecast snapshots fetched before `before` (frequent watch runs grow both fast)."""
         self.con.execute("DELETE FROM caic_snapshot WHERE fetched_at < ?", [before])
         self.con.execute("DELETE FROM forecast_runs WHERE fetched_at < ?", [before])
+        self.con.execute("DELETE FROM resort_reports WHERE fetched_at < ?", [before])
+
+    def save_reports(self, reports: dict[str, dict[str, float | None]], at: datetime) -> None:
+        for slug, r in reports.items():
+            self.con.execute(
+                "INSERT OR REPLACE INTO resort_reports VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", [slug, at, *r.values()]
+            )
+
+    def load_report(self, slug: str) -> dict[str, float | None] | None:
+        cols = RESORT_REPORT_COLS
+        row = self.con.execute(
+            f"SELECT {', '.join(cols)} FROM resort_reports WHERE slug = ? ORDER BY fetched_at DESC LIMIT 1", [slug]
+        ).fetchone()
+        return dict(zip(cols, row, strict=True)) if row else None
 
     def alert_sent(self, day: date, zone_slug: str, trigger: str) -> bool:
         q = "SELECT 1 FROM watch_alerts WHERE alert_date = ? AND zone_slug = ? AND trigger_type = ?"

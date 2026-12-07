@@ -1,3 +1,7 @@
+import os
+import tomllib
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .zones import Sport
@@ -18,3 +22,15 @@ class Settings(BaseSettings):
     home_lon: float | None = None
     max_radius_mi: float = 110.0
     default_region: str | None = None
+
+
+def default_resort_region() -> str:
+    """POWLINE_RESORT_REGION, else `default_resort_region` in config.toml (POWLINE_CONFIG_FILE overrides the path)."""
+    if v := os.environ.get("POWLINE_RESORT_REGION"):
+        return v
+    path = Path(os.environ.get("POWLINE_CONFIG_FILE") or "~/.config/powline/config.toml").expanduser()
+    try:
+        v = tomllib.loads(path.read_text()).get("default_resort_region")
+    except (OSError, tomllib.TOMLDecodeError):
+        v = None
+    return v if isinstance(v, str) and v else "front-range"

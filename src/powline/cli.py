@@ -16,6 +16,7 @@ from rich.table import Table
 from . import briefing
 from .config import Settings
 from .db import DB
+from .resorts import assess_resorts, resorts_need_sync, select_resorts, sync_resorts
 from .scoring import NO_TOUR, NO_TOUR_NO_B, NO_TOUR_NO_RATING, NO_UNLOADED, Assessment
 from .service import (
     NoData,
@@ -379,6 +380,78 @@ def watch(
     for tour, a, trigger, _ in hits:
         db.record_alert(tour, a.zone.slug, trigger, now)
     console.print(f"Sent {len(hits)} alert(s) to Telegram.")
+
+
+def _resort_days(date_: str | None, days: int) -> list[date]:
+    today = now_local().date()
+    if date_:
+        first = _iso(date_)
+    elif today.weekday() in (3, 4):  # Thu/Fri: plan the weekend
+        first = next_weekday("saturday", today)
+    else:
+        first = today
+    last = today + timedelta(days=FORECAST_DAYS - 1)
+    if not (window := [d for d in span_dates(first, first + timedelta(days=days - 1)) if today <= d <= last]):
+        raise typer.BadParameter(f"nothing to show: forecasts only cover {today} to {last}")
+    return window
+
+
+@app.command()
+def resorts(
+    region: str | None = typer.Option(None, "--region", "-r", help="front-range, central, northern or san-juan"),
+    all_: bool = typer.Option(False, "--all", help="Every Colorado resort"),
+    pass_: str | None = typer.Option(None, "--pass", help="ikon, epic or independent"),
+    date_: str | None = DATE,
+    days: int = typer.Option(2, "--days", min=1, max=FORECAST_DAYS, help="Days to show from the first day"),
+    no_sync: bool = typer.Option(False, "--no-sync", help="Use the cache only"),
+) -> None:
+    """Inbounds powder scores for Colorado resorts (default region: POWLINE_RESORT_REGION, else front-range)."""
+    rs = select_resorts(region, all_regions=all_, pass_filter=pass_)
+    if not rs:
+        err.print("No resorts match those filters.")
+        raise typer.Exit(1)
+    window, db, now, failed = _resort_days(date_, days), _db(), now_local(), []
+    if not no_sync and resorts_need_sync(db, now, rs):
+        console.print("Cache missing or stale: syncing first...", style="dim")
+
+        async def go() -> tuple[list[str], list[str]]:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+                return await sync_resorts(db, client, now, rs)
+
+        failed = asyncio.run(go())[1]
+    try:
+        per_day = [assess_resorts(db, rs, d, now) for d in window]
+    except NoData as e:
+        _sync_banner(failed)
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from None
+    for d, rows in zip(window, per_day, strict=True):
+        t = Table(title=f"Colorado resorts: {d:%A %Y-%m-%d}")
+        cols = ["Resort", *(["Region"] if all_ else []), "Pass", "Score", "Base / Open", "72h SWE & Snow"]
+        for col in (*cols, "24h / 48h Fcst", "Upper Wind & Status"):
+            t.add_column(col, no_wrap=True)
+        for a in rows:
+            r = a.resort
+            wind = "-" if a.peak_wind_mph is None else f"{a.peak_wind_mph:.0f} mph"
+            t.add_row(
+                escape(r.name), *([r.region] if all_ else []), r.pass_type, f"{a.score:.0f}",
+                f'{_n(a.base_in)}" / {_n(a.open_pct)}%' if a.open_pct is not None else f'{_n(a.base_in)}" / -',
+                f'{_n(a.swe72_in, "{:+.1f}")}" / {_n(a.snow72_in)}"',
+                f'{_n(a.fcst24_in, "{:.1f}")}" / {_n(a.fcst48_in, "{:.1f}")}"',
+                wind + (f" [red]{a.status}[/red]" if a.status == "WIND HOLD RISK" else f" {a.status}"),
+            )  # fmt: skip
+        console.print(t)
+    scope = "all (statewide)" if all_ else f"{rs[0].region} (use --region <name> or --all for statewide)"
+    live = sum(a.live for a in per_day[0])
+    console.print(f"Region: {scope}", markup=False)
+    console.print("SNOTEL: " + ", ".join(sorted({i for r in rs for i in r.snotel_ids})), markup=False)
+    console.print(
+        f"Lift/run counts: live from OnTheSnow for {live}/{len(rs)} resorts"
+        if live
+        else "Lift/run counts: unavailable, SNOTEL-only fallback",
+        markup=False,
+    )
+    _sync_banner(failed)
 
 
 def _n(x: object, f: str = "{:.0f}") -> str:

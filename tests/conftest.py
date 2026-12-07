@@ -19,6 +19,8 @@ def raw(name: str) -> bytes:
 def no_user_zones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Never read the developer's real ~/.config/powline/zones.toml."""
     monkeypatch.setenv("POWLINE_ZONES_FILE", str(tmp_path / "zones.toml"))
+    monkeypatch.setenv("POWLINE_CONFIG_FILE", str(tmp_path / "config.toml"))
+    monkeypatch.delenv("POWLINE_RESORT_REGION", raising=False)
 
 
 @pytest.fixture

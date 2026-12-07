@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import re
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 
@@ -109,11 +110,17 @@ FORECAST_DAYS = 7
 
 
 async def fetch_forecast(client: httpx.AsyncClient, zone: Zone, days: int = FORECAST_DAYS) -> tuple[Forecast, str]:
+    return await fetch_point_forecast(client, zone.plan_a.lat, zone.plan_a.lon, zone.summit_m, days)
+
+
+async def fetch_point_forecast(
+    client: httpx.AsyncClient, lat: float, lon: float, elev_m: float, days: int = FORECAST_DAYS
+) -> tuple[Forecast, str]:
     params = {
-        "latitude": str(zone.plan_a.lat),
-        "longitude": str(zone.plan_a.lon),
+        "latitude": str(lat),
+        "longitude": str(lon),
         "hourly": HOURLY,
-        "elevation": str(zone.summit_m),
+        "elevation": str(elev_m),
         "wind_speed_unit": "mph",
         "precipitation_unit": "inch",
         "temperature_unit": "fahrenheit",
@@ -152,3 +159,47 @@ async def measure_spot(client: httpx.AsyncClient, name: str, lat: float, lon: fl
     slope = round(math.degrees(math.atan(math.hypot(gx, gy))))
     downhill = compass(math.degrees(math.atan2(-gx, -gy)))  # bearing of steepest descent, clockwise from north
     return Spot(f"{name} {downhill} slope", lat, lon, round(c), (slope, slope), (downhill,))
+
+
+ONTHESNOW_URL = "https://www.onthesnow.com/colorado/skireport"
+_ROW = re.compile(r"<tr[^>]*>\s*<th[^>]*>\s*<a[^>]*href=\"/colorado/([\w-]+)/skireport\"[^>]*>.*?</tr>", re.S)
+_CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.S)
+
+
+def _nums(cell: str) -> list[float]:
+    return [float(x) for x in re.findall(r"\d+(?:\.\d+)?", re.sub(r"<!--.*?-->|<[^>]+>", " ", cell))]
+
+
+def parse_resort_reports(html: str) -> dict[str, dict[str, float | None]]:
+    """OnTheSnow table rows -> {slug: report}. Columns: base, lifts open / total, runs open / total, 3-day snowfall.
+
+    shortcut: the page has no 24 h column, so snow_24h_in is None; a base range ("10-19") becomes its midpoint.
+    """
+    out: dict[str, dict[str, float | None]] = {}
+    for m in _ROW.finditer(html):
+        cells = [_nums(c) for c in _CELL.findall(m.group(0))]
+        if len(cells) < 4:
+            continue
+        base, lifts, runs, snow = cells[:4]
+        out[m.group(1)] = {
+            "reported_base_in": sum(base) / len(base) if base else None,
+            "snow_24h_in": None,
+            "snow_72h_in": snow[0] if snow else None,
+            "lifts_open": lifts[0] if len(lifts) == 2 else None,
+            "lifts_total": lifts[1] if len(lifts) == 2 else None,
+            "runs_open": runs[0] if len(runs) == 2 else None,
+            "runs_total": runs[1] if len(runs) == 2 else None,
+        }
+    return out
+
+
+async def fetch_co_resort_reports(client: httpx.AsyncClient | None = None) -> dict[str, dict[str, float | None]]:
+    """Best effort: {} on any HTTP or parse failure so SNOTEL + Open-Meteo still render."""
+    headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) powline"}
+    try:
+        async with httpx.AsyncClient(follow_redirects=True) as own:
+            r = await (client or own).get(ONTHESNOW_URL, headers=headers, timeout=10)
+        r.raise_for_status()
+        return parse_resort_reports(r.text)
+    except (httpx.HTTPError, ValueError):
+        return {}
