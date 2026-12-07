@@ -296,7 +296,8 @@ def score_resort(
     """Inbounds powder score 0-100. No CAIC danger or leeward loading: lifts and patrol handle those."""
     rep = report or {}
     snow24 = _best(tel.depth[0] if tel else None, rep.get("snow_24h_in"))
-    snow72 = _best(tel.depth[2] if tel else None, rep.get("snow_72h_in"))
+    d72 = (tel.depth[2] if tel else None, rep.get("snow_72h_in"))
+    snow72 = _best(*d72)
     swe72 = tel.swe[2] if tel else None
     f24 = None if today is None or today.forecast_snow_in is None else today.forecast_snow_in
     f48 = None if f24 is None else f24 + (next_day.forecast_snow_in or 0.0 if next_day else 0.0)
@@ -332,7 +333,7 @@ def score_resort(
         status, score = "Breezy", score - 5
     return ResortAssessment(
         resort, round(max(0.0, min(100.0, score)), 1), status, base,
-        None if open_frac is None else 100 * open_frac, swe72, snow72 if tel or rep else None,
+        None if open_frac is None else 100 * open_frac, swe72, None if all(x is None for x in d72) else snow72,
         f24, f48, peak, open_frac is not None,
     )  # fmt: skip
 

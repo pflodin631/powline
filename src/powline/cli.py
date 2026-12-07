@@ -453,9 +453,7 @@ def resorts(
         markup=False,
     )
     if len(shown) < len(rs):
-        console.print(
-            f"{len(rs) - len(shown)} resort(s) not shown: no cached forecast (drop --no-sync).", style="yellow"
-        )
+        console.print(f"{len(rs) - len(shown)} resort(s) not shown: no cached forecast.", style="yellow")
     _sync_banner(failed)
 
 

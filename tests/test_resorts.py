@@ -182,6 +182,10 @@ def test_score_clamped_and_missing_data() -> None:
     assert huge.score == 100 and awful.score == 0
     none = score_resort(WP, None, None, None, None)  # nothing synced at all: no crash, no invented numbers
     assert none.snow72_in is None and none.fcst24_in is None and none.peak_wind_mph is None and none.status == "Good"
+    dead = score_resort(
+        WP, Tel((0.1, 0.2, 0.3), (None, None, None), None, date(2026, 12, 3), None, 10), storm(), storm(), None
+    )
+    assert dead.snow72_in is None  # SWE-only station: unmeasured depth is "-", not 0
     settled = score_resort(
         WP, tel(-0.3, -3, None, 30), storm(), storm(), None
     )  # settling snowpack never lowers the score
@@ -210,7 +214,7 @@ def test_parse_reports_garbage_and_partial() -> None:
 
 
 def test_db_reports_roundtrip_and_prune() -> None:
-    from datetime import datetime, timedelta
+    from datetime import timedelta
 
     from powline.db import DB
 
@@ -231,7 +235,6 @@ def test_db_reports_roundtrip_and_prune() -> None:
     assert db.load_report("nowhere") is None
     db.prune(NOW - timedelta(days=7))
     assert db.load_report("keystone") is None and db.load_report("vail") == rep
-    assert isinstance(datetime.now(), datetime)
 
 
 @respx.mock
@@ -326,7 +329,6 @@ def test_cli_sync_failure_banner_and_synced_once(env: Path, wide: None) -> None:
     r = runner.invoke(app, ["resorts", "--date", "2026-12-05", "--days", "1"])
     assert r.exit_code == 0 and "DATA NOT UP TO DATE" in r.output and "SNOTEL snow depth/SWE" in r.output
     assert "SNOTEL-only fallback" in r.output and "Winter Park" in r.output  # still renders
-    runner.invoke(app, ["resorts", "--date", "2026-12-05", "--days", "1"])
     before = respx.calls.call_count
     runner.invoke(app, ["resorts", "--date", "2026-12-05", "--days", "1"])
     assert respx.calls.call_count == before  # fresh cache: no network
