@@ -1,9 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The forecast window is 16 days, Open-Meteo's maximum (was 7). `rank`, `notify`, `plan`, `resorts` and `outlook`
+  can look 16 days out, and `trip --days` accepts 1-16. `outlook` stays at 10 days.
+- Wind, temperature and slab risk use at most the 7 days before the tour day, so a far-out tour day no longer
+  averages a week or more of future wind into near-certain slab risk.
+- A tour day 7 or more days out gets no CAIC rating, since today's rating does not reach that far. It is treated
+  like a missing rating (Plan A suppressed) and shows a red `Tour day beyond CAIC's reach` line.
+- README: documented the 7-day wind window, the beyond-reach alert (now six red lines under `rank`), the exit
+  elevation behind the Plan A band on zones without Plan B, and the corn window's turnaround cutoff.
+
 ## 0.9.0 - 2026-12-07
 
 ### Fixed
 - Resort scores no longer drop when SNOTEL snow depth settles; an unmeasured 72h snow shows `-` instead of `0"`.
+- `rank` shows `NO TOUR (no rating)` or `NO TOUR (no Plan B)` when that is the reason, instead of claiming
+  High/Extreme at Considerable or without a rating.
+- On zones without a Plan B (Molas Pass and the resort gates), the Plan A band now runs down to the exit elevation
+  instead of treeline.
+- `sync --all` also fetches the resort gate zones, so `--gates` works from cache.
+- `rank` rows stay on one line: cells are shorter and cut off with `…` in a narrow terminal.
 
 ### Changed
 - `sync` fetches CAIC, SNOTEL and Open-Meteo at the same time, so it takes about as long as the slowest source.
@@ -15,6 +33,7 @@
   OnTheSnow lift/run counts. `--region` (or `POWLINE_RESORT_REGION` / `default_resort_region` in the config file),
   `--all` for statewide, `--pass ikon|epic|independent`, `--date`, `--days` and `--no-sync`.
 - `powline export` writes zone pins as GPX.
+- `--date`, `--from`, `--to` and `--start` also accept `MM-DD`.
 - `rank` and `notify` take `--week this|next|<date>` (the Monday-Sunday week containing that date) and `--from`/`--to` for an inclusive date range. Days in the past or beyond the 7-day forecast are dropped with a note.
 - `rank`, `plan`, `trip` and `watch` print a red `DATA NOT UP TO DATE` banner naming each source that failed to refresh (once per run); `notify` also adds it to the Telegram message.
 

@@ -98,7 +98,7 @@ Resort region for `powline resorts` (`front-range`, `central`, `northern`, `san-
 
 | Command | What it does |
 | --- | --- |
-| `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo concurrently into `data/powline.duckdb`; a failing source doesn't stop the rest, is listed loudly, and makes the command exit 1; drops CAIC and forecast snapshots older than 7 days |
+| `powline sync [-r R \| --all]` | Fetch CAIC polygons, SNOTEL, Open-Meteo concurrently into `data/powline.duckdb`; a failing source doesn't stop the rest, is listed loudly, and makes the command exit 1; drops CAIC, forecast and resort-report snapshots older than 7 days |
 | `powline rank [day \| --date D \| --week this\|next\|D \| --from D --to D] [-r R \| --all] [--gates]` | Rich table ranking the selected zones |
 | `powline resorts [-r R \| --all] [--pass ikon\|epic\|independent] [--date D] [--days 2] [--no-sync]` | Inbounds powder score (0-100) for Colorado resorts, one table per day: SNOTEL + mid-mountain Open-Meteo, plus live lift/run counts and 72h snow from OnTheSnow when reachable (SNOTEL-only otherwise). Default window: today + tomorrow, or Sat-Sun when run Thu/Fri. Ignores CAIC and wind-loading; gusts at the resort's wind-hold speed flag `WIND HOLD RISK`. Syncs only the selected resorts. A resort with no cached forecast is left out, with a yellow note giving the count; an unmeasured 72h snow shows `-` |
 | `powline outlook [-r R \| --all]` | Live 10-day snow/gust totals (forecast only, no CAIC rating or scoring) |
@@ -180,7 +180,7 @@ wind-deposited snow and cold temperatures make good snow, and they often build s
 | New snow | 35 | `max(SNOTEL 72h depth change, model snowfall over the past 72 h)` + model snowfall from run time to tour-day 16:00, at most 48 h. Full points at 12". |
 | SWE | 10 | SNOTEL 72h SWE change (if missing, 10% of the new-snow figure). Full points at 1.2". |
 | Wind loading | 15 | Share of the zone's primary descent aspects that are leeward to the window-mean wind (see `Ridge wind`). Loaded aspects add points. |
-| Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00. Full points at ≤15 °F, zero at ≥32 °F. |
+| Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00 (never more than the 7 days before it). Full points at ≤15 °F, zero at ≥32 °F. |
 | Terrain | 25 | `2.5 × max(0, fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default), 1 for `splitboard` and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
 | Thin base | −10 | Below a 24" SNOTEL base: `−0.6` per inch short, capped at −10. Stands in for early-season rocks and stumps. |
 | Danger | −24 | Applies only when Plan A is suppressed: `−8 × (rating − 2)`, with no or expired rating counted as 3. That gives −8 at Considerable, −16 High, −24 Extreme, and −8 when wind-slab suppression happens at Low or Moderate. Halved when Plan B is sheltered trees. |
@@ -205,6 +205,8 @@ name (1 Low … 5 Extreme).
   or size. The full forecast at [avalanche.state.co.us](https://avalanche.state.co.us) has those.
 - `No CAIC rating` (no polygon matched, or the rating expired) counts as Considerable: Plan A is suppressed and the
   Considerable penalty applies.
+- A tour day 7 or more days out gets no rating either, because today's rating does not reach that far. It is treated
+  like `No CAIC rating` and a red `Tour day beyond CAIC's reach` line names the affected zones.
 
 ### `Base (72h SWE / depth)` and forecast snow
 
@@ -229,7 +231,7 @@ Format: `15G31 mph SW` or `17 mph W`.
   a coarse model grid cell, not a ridgetop station.
 - `G31`: the 06:00-16:00 peak of the 80 m wind and 10 m gusts. Shown only when it is ≥10 mph above the mean.
 - Direction (`SW`): where the wind comes from, as the vector mean over the whole window (72 h ago to tour day
-  16:00), because loading happens over that whole period.
+  16:00, never more than the 7 days before it), because loading happens over that whole period.
 - If the tour day is beyond the forecast, the window mean speed is shown with no gust.
 
 **The speed and the loading/slab logic use different windows.** Loading uses the window-mean speed and direction:
@@ -238,7 +240,8 @@ from W loads NE/E/SE). A calm tour-day number can sit next to heavily loaded asp
 
 ### `SLAB`
 
-A red `SLAB` means that at some hour in the window (72 h ago to tour day 16:00) the 80 m wind was >25 mph with
+A red `SLAB` means that at some hour in the window (72 h ago to tour day 16:00, never more than the 7 days
+before it) the 80 m wind was >25 mph with
 ≥0.02" snowfall in that hour or the 6 h before. It flags recent wind-slab formation, so it can appear next to a
 light tour-day wind (`9 mph W SLAB`). When SLAB is set and every Plan A aspect is leeward, Plan A is suppressed
 even at Low/Moderate (Hoosier Pass above).
@@ -273,7 +276,8 @@ snow, cornices, terrain traps or anything else in the CAIC problem list.
 - `Stay inbounds`: a resort gate zone whenever Plan A is suppressed (Considerable and up, or no rating). Patrolled
   terrain stays open, so the danger penalty is a flat -4 instead of the Plan B penalty.
 
-With no Plan B pin, Plan A's band runs from `treeline_m` to the Plan A pin.
+With no Plan B pin, Plan A's band runs from the zone's `exit_elev_m` (the road or trailhead at the bottom of the
+descent) to the Plan A pin, or from `treeline_m` when no exit elevation is set.
 
 These are threshold rules. They are not an ATES rating, and your group still makes the call at the trailhead.
 
@@ -282,13 +286,14 @@ These are threshold rules. They are not an ATES rating, and your group still mak
 On a tour day with an overnight (00-06) low under 30°F, a daytime (08-16) high of 33°F or more (or a freezing level
 above Plan A) and under 1" of new snow, the briefing's tactical notes add `Optimal corn window:` per Plan A aspect
 when Plan A is recommended: E/SE ~09:00-11:30, S ~10:30-13:00, SW/W ~12:00-14:30, later if the warm-up is late.
+A window that would start at or after the zone's turnaround is left out.
 N/NE/NW-only lines read "Minimal solar softening". Temperatures are Open-Meteo at the summit, lapse-adjusted to Plan A.
 
 ### Red lines under the table
 
-Five conditions print as `⚠` lines under the table, each followed by the affected zones (or `all zones`):
-CAIC rating expired, forecast cache >12 h old, SNOTEL >48 h old, High/Extreme, and every Plan A aspect
-wind-loaded. Every other flag (thin base, wind loading by aspect, "avoid wind-loaded X") appears only in the
+Six conditions print as `⚠` lines under the table, each followed by the affected zones (or `all zones`):
+CAIC rating expired, tour day beyond CAIC's reach, forecast cache >12 h old, SNOTEL >48 h old, High/Extreme, and
+every Plan A aspect wind-loaded. Every other flag (thin base, wind loading by aspect, "avoid wind-loaded X") appears only in the
 `powline plan <zone>` briefing, so run `plan` on any zone you are seriously considering.
 
 ### What powline does not know
