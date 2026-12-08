@@ -11,7 +11,7 @@ from powline.analysis import Storm, Tel
 from powline.config import Settings
 from powline.db import DB
 from powline.models import CaicProps
-from powline.scoring import EXPIRED, NO_UNLOADED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
+from powline.scoring import BEYOND_CAIC, EXPIRED, NO_UNLOADED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
 from powline.service import assess_all, run_sync, weekend_dates
 from powline.zones import BY_SLUG
 
@@ -201,3 +201,11 @@ async def test_sync_survives_dead_caic() -> None:
             log, failed = await run_sync(db, c, NOW, (BY_SLUG["jones-pass"],))
     assert len(failed) == 1 and failed[0].startswith("CAIC")
     assert any(x.startswith("Open-Meteo") for x in log)
+
+
+async def test_far_out_tour_day_gets_no_caic_rating() -> None:
+    db = await _synced()
+    near = assess_all(db, NOW.date() + timedelta(days=1), NOW)
+    far = assess_all(db, NOW.date() + timedelta(days=9), NOW)
+    assert all(a.caic is not None and BEYOND_CAIC not in a.flags for a in near)
+    assert all(a.caic is None and BEYOND_CAIC in a.flags for a in far)

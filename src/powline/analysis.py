@@ -99,12 +99,13 @@ class Storm:
 
 
 def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
-    """`now`/times are naive America/Denver local. Window = now-72h .. tour day 16:00."""
+    """`now`/times are naive America/Denver local. Window = now-72h .. tour day 16:00 (wind/temp: last 7 days of it)."""
     h = fc.hourly
     to_ft = M_TO_FT if fc.hourly_units.get("freezing_level_height") == "m" else 1.0
     t0, t1 = now - timedelta(hours=72), datetime.combine(tour, datetime.min.time()).replace(hour=16)
     idx = [i for i, t in enumerate(h.time) if t0 <= t <= max(t1, now)]
     past = [i for i in idx if h.time[i] <= now]
+    win = [i for i in idx if h.time[i] >= t1 - timedelta(days=7)]  # wind/temp: at most the 7d before the tour
     fwd = [i for i in idx if now < h.time[i] <= now + timedelta(hours=48)]
 
     def snow(ix: Sequence[int]) -> float:
@@ -120,7 +121,7 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
         d = (fl2 - fl1) * to_ft
         trend = "rising" if d > 150 else "falling" if d < -150 else "steady"
 
-    ws = [(i, h.wind_speed_80m[i]) for i in idx if not math.isnan(h.wind_speed_80m[i])]
+    ws = [(i, h.wind_speed_80m[i]) for i in win if not math.isnan(h.wind_speed_80m[i])]
     sx = sum(
         s * math.sin(math.radians(h.wind_direction_80m[i])) for i, s in ws if not math.isnan(h.wind_direction_80m[i])
     )
@@ -138,7 +139,7 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
                 slab = True
                 break
 
-    temp = mean(fin(h.temperature_2m[i] for i in idx))
+    temp = mean(fin(h.temperature_2m[i] for i in win))
     day = [i for i, t in enumerate(h.time) if t.date() == tour]
     dayt = [i for i in day if 6 <= h.time[i].hour <= 16]
     day_ws = fin(h.wind_speed_80m[i] for i in dayt)

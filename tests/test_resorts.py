@@ -311,7 +311,7 @@ def test_cli_edge_cases(env: Path, wide: None) -> None:
     assert runner.invoke(app, ["resorts", "--date", "2027-03-01"]).exit_code == 2  # beyond it
     assert runner.invoke(app, ["resorts", "--date", "garbage"]).exit_code == 2
     assert runner.invoke(app, ["resorts", "-r", "northern", "--pass", "epic"]).exit_code == 1  # empty selection
-    r = runner.invoke(app, ["resorts", "--date", "12/05", "--days", "5"])  # clipped to the 7-day forecast
+    r = runner.invoke(app, ["resorts", "--date", "12/05", "--days", "5"])  # clipped to the (patched) 7-day forecast
     assert r.exit_code == 0 and r.output.count("Colorado resorts:") == 5, r.output
     r = runner.invoke(app, ["resorts", "--no-sync", "--date", "2026-12-05", "--days", "1"])  # cache from the run above
     assert r.exit_code == 0 and r.output.count("Colorado resorts:") == 1

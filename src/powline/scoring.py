@@ -9,6 +9,7 @@ from .zones import M_TO_FT, Sport, Zone
 DANGER_NAMES = {1: "Low", 2: "Moderate", 3: "Considerable", 4: "High", 5: "Extreme"}
 UNKNOWN_DANGER = "No CAIC rating"
 EXPIRED = "CAIC rating expired"
+BEYOND_CAIC = "Tour day beyond CAIC's reach — no avalanche rating"
 STALE_FORECAST = "Forecast >12h old — run sync"
 STALE_SNOTEL = "SNOTEL telemetry stale (>48h)"
 NO_TOUR = "NO TOUR — High/Extreme danger (avoid avalanche terrain)"
@@ -19,7 +20,8 @@ RECON = "Recon (<30°)"
 NO_RATING_RECON = "No current CAIC rating: no tour until CAIC publishes one"
 NO_TOUR_FLAG = "High/Extreme: avoid avalanche terrain, consider not going"
 NO_UNLOADED = "Every Plan A aspect is wind-loaded: no unloaded option, assess slabs carefully"
-ALERTS = {EXPIRED, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG, NO_UNLOADED}  # flags that must be shown prominently
+# flags that must be shown prominently
+ALERTS = {EXPIRED, BEYOND_CAIC, STALE_FORECAST, STALE_SNOTEL, NO_TOUR_FLAG, NO_UNLOADED}
 
 
 THIN_BASE_IN = 24.0

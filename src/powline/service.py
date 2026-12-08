@@ -11,7 +11,7 @@ from .analysis import fin, match_caic, snotel_summary, storm_summary
 from .corn import corn_window
 from .db import DB
 from .models import DENVER
-from .scoring import EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
+from .scoring import BEYOND_CAIC, EXPIRED, STALE_FORECAST, STALE_SNOTEL, Assessment, assess
 from .sources import fetch_caic, fetch_forecast, fetch_snotel, fetch_stations, nearest_station
 from .zones import ZONES, Sport, Zone
 
@@ -22,6 +22,7 @@ class NoData(Exception):
 
 STALE_AFTER = timedelta(hours=12)  # age that flags a forecast as stale
 REFRESH_AFTER = timedelta(hours=1)  # age that triggers an auto-sync before reporting
+CAIC_REACH_DAYS = 7  # today's CAIC rating is only carried this far ahead
 KEEP = timedelta(days=7)  # well past watch's ~20h CAIC lookback
 
 
@@ -105,6 +106,8 @@ def assess_all(
         warn = [STALE_FORECAST] if now - fetched > STALE_AFTER else []
         if props and props.end_date and props.end_date < aware:
             props, warn = None, [EXPIRED, *warn]  # fail closed: treated as no rating
+        elif props and (tour - now.date()).days >= CAIC_REACH_DAYS:
+            props, warn = None, [BEYOND_CAIC, *warn]
         if tel and now.date() - tel.as_of > timedelta(days=2):
             warn.append(STALE_SNOTEL)
         a = replace(assess(z, props, tel, storm_summary(fc, now, tour), sport), corn_window=corn_window(fc, tour, z))

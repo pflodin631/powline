@@ -122,3 +122,14 @@ def test_tour_day_outside_forecast_is_none_not_zero() -> None:
     near = storm_summary(fc, NOW, TOUR)
     assert near.forecast_snow_in is not None and near.day_wind_mph is not None
     assert near.day_peak_mph is not None and near.day_peak_mph >= near.day_wind_mph
+
+
+def test_far_out_tour_day_ignores_wind_from_days_before_it() -> None:
+    # 14 days of hourly data: a gale with snow on day 1 must not flag slab risk for a tour on day 12
+    n = 24 * 14
+    gale = [40.0] * 24 + [5.0] * (n - 24)
+    snow = [0.1] * 24 + [0.0] * (n - 24)
+    fc = _flat(n=n, wind_speed_80m=gale, snowfall=snow)
+    assert storm_summary(fc, NOW, NOW.date()).slab_risk
+    far = storm_summary(fc, NOW, NOW.date() + timedelta(days=12))
+    assert not far.slab_risk and far.wind_mph == 5.0

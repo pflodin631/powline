@@ -58,7 +58,7 @@ uv run powline plan berthoud-pass --date 2026-12-12 --partner "Sam"
 For `rank` and `notify` the day is optional: without a day or `--date` they cover the coming weekend (Saturday and
 Sunday on weekdays, today and tomorrow on Saturday, today on Sunday), and `notify` sends both days in one message.
 For a longer look use `--week this|next|<date>` (the Monday-Sunday week containing that date) or
-`--from 12/10 --to 12/14` (inclusive range). Days in the past or beyond the 7-day forecast are dropped, with a note.
+`--from 12/10 --to 12/14` (inclusive range). Days in the past or beyond the 16-day forecast are dropped, with a note.
 `plan` defaults to the coming Saturday. `rank`, `notify` and `plan` fetch fresh data themselves when the cache is
 missing or older than 1 h, so you rarely need to run `powline sync` (it is there for timers and early refreshes).
 If a source fails they use its cached data and print a red `DATA NOT UP TO DATE` banner naming each failed source (once, after the tables; `notify` also adds it to the Telegram message, and `watch` prints it to stderr so cron mails it).
@@ -108,7 +108,7 @@ Resort region for `powline resorts` (`front-range`, `central`, `northern`, `san-
 | `powline watch [--threshold-in 6.0] [--no-sync] [--all] [--gates]` | Weekend powder alarm for zones within `MAX_RADIUS_MI` of home (every zone with `--all` or no home; ignores region): Telegram only when a new trigger fires, otherwise silent |
 | `powline log <zone> --quality 1-10 [--date YYYY-MM-DD] [--plan A\|B\|INBOUNDS\|RECON] [--notes "..."]` | Field log (date defaults to today, plan to `A`): your quality rating stored next to the cached model score and telemetry, scored as of tour-day noon (log within a day or two, before the cache moves on) |
 | `powline log --list` | Table of logged quality vs predicted score |
-| `powline trip [--days 1-7] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday, or from today on a weekend; days past the 7-day forecast are skipped) |
+| `powline trip [--days 1-16] [--start YYYY-MM-DD] [--gates]` | Multi-day road trip: every region scored over the window (default: 3 days from the coming Friday, or from today on a weekend; days past the 16-day forecast are skipped) |
 | `powline add [--name N --plan-a LAT,LON --plan-b LAT,LON -r R --gate \| --recon --approach-mi M --flat-exit-mi M --beta "..."]` | Add your own spot (asks for what you leave out); see [Your own spots](#your-own-spots) |
 | `powline guide caltopo` | CalTopo layers, slope-shading colors and where to put Plan A, Plan B and recon pins ([docs/caltopo-guide.md](docs/caltopo-guide.md)) |
 
