@@ -342,3 +342,18 @@ def test_cli_narrow_terminal_keeps_one_line_rows(env: Path, monkeypatch: pytest.
         r = runner.invoke(app, ["resorts", "--date", "2026-12-05", "--days", "1"])
     rows = [x for x in r.output.splitlines() if x.startswith("│")]
     assert r.exit_code == 0 and len(rows) == 7  # no_wrap: each resort stays on one line
+
+
+@respx.mock
+def test_rank_all_mixes_resorts_and_zones_and_gates_are_opt_in(env: Path, wide: None) -> None:
+    mock_resorts()
+    respx.get(sources.CAIC_URL).respond(content=raw("caic_map_layer.json"))
+    respx.get(f"{sources.AWDB}/stations").respond(content=raw("snotel_stations.json"))
+    r = runner.invoke(app, ["rank-all", "--date", "2026-12-05", "--all"])
+    assert r.exit_code == 0, r.output
+    assert "Resort " in r.output and "Backcountry" in r.output and "Winter Park" in r.output
+    gate = next(z for z in cli._catalog() if z.gate)
+    assert gate.name not in r.output
+    r = runner.invoke(app, ["rank-all", "--date", "2026-12-05", "--all", "--gates"])
+    assert r.exit_code == 0, r.output
+    assert gate.name in r.output

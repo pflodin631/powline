@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- `powline rank-all` ranks resorts and backcountry zones together in one table per day. Resort gate zones are
+  left out unless you pass `--gates`.
+
 ### Changed
 - The forecast window is 16 days, Open-Meteo's maximum (was 7). `rank`, `notify`, `plan`, `resorts` and `outlook`
   can look 16 days out, and `trip --days` accepts 1-16. `outlook` stays at 10 days.

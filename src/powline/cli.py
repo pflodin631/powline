@@ -16,7 +16,7 @@ from rich.table import Table
 from . import briefing
 from .config import Settings
 from .db import DB
-from .resorts import assess_resorts, resorts_need_sync, select_resorts, sync_resorts
+from .resorts import Resort, ResortAssessment, assess_resorts, resorts_need_sync, select_resorts, sync_resorts
 from .scoring import NO_TOUR, NO_TOUR_NO_B, NO_TOUR_NO_RATING, NO_UNLOADED, Assessment
 from .service import (
     NoData,
@@ -241,6 +241,36 @@ def _rank_table(tour: date, rows: list[Assessment]) -> None:
         console.print(line.replace("wind-loaded:", "wind-loaded (*):"), style="bold red")
 
 
+@app.command("rank-all")
+def rank_all(
+    day: str | None = DAY,
+    date_: str | None = DATE,
+    week: str | None = WEEK,
+    from_: str | None = FROM,
+    to: str | None = TO,
+    region: str | None = REGION,
+    all_: bool = ALL,
+    gates: bool = GATES,
+) -> None:
+    """Rank resorts and backcountry zones together by score (resort gate zones only with --gates)."""
+    days = _days(day, date_, week, from_, to)
+    zrows, zfail = _rows(days, _zones(region, all_, gates))
+    rs = select_resorts(all_regions=all_)
+    rrows, rfail = _resort_rows(rs, days)
+    for tour, zs, rr in zip(days, zrows, rrows, strict=True):
+        t = Table(title=f"Resorts + backcountry: {tour:%A %Y-%m-%d}")
+        for col in ("Spot", "Type", "Score", "CAIC", "Base", "24h Fcst", "Wind", "Plan / Status"):
+            t.add_column(col, no_wrap=True)
+        z_ = [(a.score, a.zone.name, "Backcountry", a.danger_label, a.base_depth_in, a.forecast_snow_in,
+               a.day_peak_mph, a.line_label) for a in zs]  # fmt: skip
+        r_ = [(a.score, a.resort.name, "Resort", "-", a.base_in, a.fcst24_in, a.peak_wind_mph, a.status) for a in rr]
+        for score, name, kind, caic, base, fc, wind, plan in sorted(z_ + r_, key=lambda x: x[0], reverse=True):
+            t.add_row(escape(name), kind, f"{score:.0f}", caic, f'{_n(base)}"', f'{_n(fc, "{:.1f}")}"',
+                      "-" if wind is None else f"{wind:.0f} mph", plan)  # fmt: skip
+        console.print(t)
+    _sync_banner(zfail + rfail)
+
+
 @app.command()
 def plan(
     zone_slug: str,
@@ -396,6 +426,27 @@ def _resort_days(date_: str | None, days: int) -> list[date]:
     return window
 
 
+def _resort_rows(
+    rs: list[Resort], window: list[date], no_sync: bool = False
+) -> tuple[list[list[ResortAssessment]], list[str]]:
+    """Resort assessments per day, syncing first when the cache is stale; also returns failed sources."""
+    db, now, failed = _db(), now_local(), []
+    if not no_sync and resorts_need_sync(db, now, rs):
+        console.print("Cache missing or stale: syncing first...", style="dim")
+
+        async def go() -> tuple[list[str], list[str]]:
+            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
+                return await sync_resorts(db, client, now, rs)
+
+        failed = asyncio.run(go())[1]
+    try:
+        return [assess_resorts(db, rs, d, now) for d in window], failed
+    except NoData as e:
+        _sync_banner(failed)
+        console.print(f"[red]{e}[/red]")
+        raise typer.Exit(1) from None
+
+
 @app.command()
 def resorts(
     region: str | None = typer.Option(None, "--region", "-r", help="front-range, central, northern or san-juan"),
@@ -410,21 +461,8 @@ def resorts(
     if not rs:
         err.print("No resorts match those filters.")
         raise typer.Exit(1)
-    window, db, now, failed = _resort_days(date_, days), _db(), now_local(), []
-    if not no_sync and resorts_need_sync(db, now, rs):
-        console.print("Cache missing or stale: syncing first...", style="dim")
-
-        async def go() -> tuple[list[str], list[str]]:
-            async with httpx.AsyncClient(timeout=30, follow_redirects=True) as client:
-                return await sync_resorts(db, client, now, rs)
-
-        failed = asyncio.run(go())[1]
-    try:
-        per_day = [assess_resorts(db, rs, d, now) for d in window]
-    except NoData as e:
-        _sync_banner(failed)
-        console.print(f"[red]{e}[/red]")
-        raise typer.Exit(1) from None
+    window = _resort_days(date_, days)
+    per_day, failed = _resort_rows(rs, window, no_sync)
     for d, rows in zip(window, per_day, strict=True):
         t = Table(title=f"Colorado resorts: {d:%A %Y-%m-%d}")
         cols = ["Resort", *(["Region"] if all_ else []), "Pass", "Score", "Base / Open", "72h SWE & Snow"]
