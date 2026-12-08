@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 - 2026-12-08
 
 ### Added
 - `powline rank-all` ranks resorts and backcountry zones together in one table per day. Resort gate zones are
