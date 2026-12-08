@@ -306,7 +306,7 @@ def test_cli_edge_cases(env: Path, wide: None) -> None:
     mock_resorts()
     assert runner.invoke(app, ["resorts", "--pass", "gold"]).exit_code == 2
     assert runner.invoke(app, ["resorts", "--days", "0"]).exit_code == 2
-    assert runner.invoke(app, ["resorts", "--days", "8"]).exit_code == 2
+    assert runner.invoke(app, ["resorts", "--days", "17"]).exit_code == 2
     assert runner.invoke(app, ["resorts", "--date", "2026-11-01"]).exit_code == 2  # before the forecast
     assert runner.invoke(app, ["resorts", "--date", "2027-03-01"]).exit_code == 2  # beyond it
     assert runner.invoke(app, ["resorts", "--date", "garbage"]).exit_code == 2

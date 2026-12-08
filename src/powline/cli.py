@@ -522,7 +522,7 @@ def log(
 
 @app.command()
 def trip(
-    days: int = typer.Option(3, "--days", min=1, max=7, help="Days in the window (forecast covers 7)"),
+    days: int = typer.Option(3, "--days", min=1, max=FORECAST_DAYS, help=f"Days in the window (forecast covers {FORECAST_DAYS})"),
     start: str | None = typer.Option(
         None, "--start", help="YYYY-MM-DD, MM/DD/YYYY, MM/DD or MM-DD (default: the coming Friday)"
     ),

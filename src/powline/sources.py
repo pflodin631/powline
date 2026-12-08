@@ -106,7 +106,7 @@ async def fetch_snotel(client: httpx.AsyncClient, triplets: Sequence[str], today
     return out
 
 
-FORECAST_DAYS = 7
+FORECAST_DAYS = 16  # Open-Meteo hard max
 
 
 async def fetch_forecast(client: httpx.AsyncClient, zone: Zone, days: int = FORECAST_DAYS) -> tuple[Forecast, str]:

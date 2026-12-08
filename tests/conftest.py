@@ -26,6 +26,7 @@ def no_user_zones(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("powline.cli.FORECAST_DAYS", 7)  # fixtures only hold 7 forecast days
     for k in Settings.model_fields:
         monkeypatch.delenv(k.upper(), raising=False)
     monkeypatch.setenv("DB_PATH", str(tmp_path / "data" / "p.duckdb"))
