@@ -466,7 +466,7 @@ def resorts(
     for d, rows in zip(window, per_day, strict=True):
         t = Table(title=f"Colorado resorts: {d:%A %Y-%m-%d}")
         cols = ["Resort", *(["Region"] if all_ else []), "Pass", "Score", "Base / Open", "72h SWE & Snow"]
-        for col in (*cols, "24h / 48h Fcst", "Upper Wind & Status"):
+        for col in (*cols, "24h / 48h Fcst", "Freezing lvl", "Upper Wind & Status"):
             t.add_column(col, no_wrap=True)
         for a in rows:
             r = a.resort
@@ -476,6 +476,7 @@ def resorts(
                 f'{_n(a.base_in)}" / {_n(a.open_pct)}%' if a.open_pct is not None else f'{_n(a.base_in)}" / -',
                 f'{_n(a.swe72_in, "{:+.1f}")}" / {_n(a.snow72_in)}"',
                 f'{_n(a.fcst24_in, "{:.1f}")}" / {_n(a.fcst48_in, "{:.1f}")}"',
+                _n(a.freezing_level_ft, "{:,.0f} ft"),
                 wind + (f" [red]{a.status}[/red]" if a.status == "WIND HOLD RISK" else f" {a.status}"),
             )  # fmt: skip
         console.print(t)

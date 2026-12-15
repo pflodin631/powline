@@ -12,7 +12,7 @@ import powline.cli as cli
 from powline import sources
 from powline.analysis import Storm, Tel
 from powline.cli import app
-from powline.resorts import RESORTS, score_resort, select_resorts
+from powline.resorts import RESORTS, score_resort, select_resorts, snotel_trust
 
 from .conftest import NOW, raw
 
@@ -71,7 +71,7 @@ def test_score_powder_beats_thin_base_beats_wind_hold() -> None:
     windy = score_resort(
         WP, tel(1.5, 14, 8, 40), storm(forecast_snow_in=6, max_temp_f=20, day_peak_mph=45), storm(), FULL
     )
-    assert powder.status == "Good" and powder.score >= 75 and powder.open_pct == 90
+    assert powder.status == "Good" and powder.score >= 70 and powder.open_pct == 90
     assert thin.score < 35 < powder.score
     assert windy.status == "WIND HOLD RISK" and windy.score <= powder.score - 15
 
@@ -157,12 +157,15 @@ def test_score_boundaries() -> None:
         return a.score, a.status
 
     smoke, _ = sc()
-    assert sc(dens=9)[0] == smoke and sc(dens=9.1)[0] == smoke - 10  # density <= 9 earns the bonus
-    assert sc(tmax=27.9)[0] == smoke and sc(tmax=28)[0] == smoke - 10  # high must stay < 28
+    assert (
+        sc(dens=9)[0] == smoke and smoke - 10 < sc(dens=10.5)[0] < smoke and sc(dens=12)[0] == smoke - 10
+    )  # cold ramp
+    assert sc(tmax=28)[0] == smoke and smoke - 10 < sc(tmax=29.5)[0] < smoke and sc(tmax=31)[0] == smoke - 10
     assert sc(peak=39.9)[1] == "Breezy" and sc(peak=40)[1] == "WIND HOLD RISK"  # winter-park holds at 40
     assert sc(peak=24.9)[1] == "Good" and sc(peak=25)[1] == "Breezy"
     mid_ft = WP.mid_elev_m * 3.28084
-    assert sc(fl=mid_ft - 1)[0] == smoke and sc(fl=mid_ft + 100)[0] == smoke - 10
+    assert sc(fl=mid_ft - 1000)[0] == smoke and sc(fl=mid_ft + 1500)[0] == smoke - 5  # ramp; halved with no snow
+    assert smoke - 5 < sc(fl=mid_ft + 100)[0] < smoke
     assert sc(base=24)[0] == smoke and sc(base=23)[0] < smoke  # thin below 24"
     assert sc(base=0.1)[0] < sc(base=12)[0]
 
@@ -357,3 +360,27 @@ def test_rank_all_mixes_resorts_and_zones_and_gates_are_opt_in(env: Path, wide: 
     r = runner.invoke(app, ["rank-all", "--date", "2026-12-05", "--all", "--gates"])
     assert r.exit_code == 0, r.output
     assert gate.name in r.output
+
+
+def test_observed_snow_goes_stale_and_sources_are_averaged() -> None:
+    rep = {**FULL, "snow_72h_in": 8.0}
+    now, later = (score_resort(WP, tel(0, 0, None, 40), storm(days_out=d), storm(), rep).score for d in (0, 4))
+    assert now > later  # 4 days out: the observed 72h snow no longer counts
+    mean = score_resort(WP, tel(0, 6, None, 40), storm(), storm(), rep)
+    outlier = score_resort(WP, tel(0, 0, None, 40), storm(), storm(), {**FULL, "snow_72h_in": 31.0})
+    assert (
+        mean.snow72_in == 7.0 and outlier.score == score_resort(WP, tel(0, 0, None, 40), storm(), storm(), FULL).score
+    )
+
+
+def test_wind_is_a_ramp_not_a_cliff() -> None:
+    s = [score_resort(WP, None, storm(day_peak_mph=p), storm(), FULL).score for p in (19, 25, 30, 35, 39, 40)]
+    assert s[0] > s[1] > s[2] > s[3] > s[4] > s[5] and s[0] - s[5] == 20
+
+
+def test_snotel_trust_falls_with_distance_and_elevation_gap() -> None:
+    near, far = snotel_trust(WP, "335:CO:SNTL"), snotel_trust(WP, "551:CO:SNTL")  # 8 km vs 74 km away
+    assert far == 0.2 and 0.5 < near < 0.9 and snotel_trust(WP, "nope") == 0.5
+    rep = {**FULL, "snow_72h_in": 8.0}
+    hi, lo = (score_resort(WP, tel(0, 4, None, 40), storm(), storm(), rep, t).snow72_in for t in (0.9, 0.2))
+    assert hi == 4.4 and lo == 7.2  # more trust in SNOTEL pulls the blend toward its 4"

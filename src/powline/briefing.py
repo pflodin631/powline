@@ -39,6 +39,8 @@ def wind_text(a: Assessment) -> str:
 
 def ahead_text(w: Storm) -> str:
     """Forward snowfall with the hours it really covers, e.g. '0.3" next 26h (to tour-day 16:00)'."""
+    if w.days_out > 2:
+        return f'{w.forward_in:.1f}" in the 48h before the tour'
     return f'{w.forward_in:.1f}" next {w.forward_h}h' + (" (to tour-day 16:00)" if w.forward_h < 48 else "")
 
 

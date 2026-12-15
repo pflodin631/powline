@@ -8,15 +8,43 @@ from datetime import date, datetime, timedelta
 import httpx
 import typer
 
-from .analysis import Storm, Tel, snotel_summary, storm_summary
+from .analysis import Storm, Tel, fresh_weight, snotel_summary, storm_summary
 from .config import default_resort_region
 from .db import DB
 from .scoring import thin_base_penalty
 from .service import KEEP, REFRESH_AFTER, NoData
-from .sources import fetch_co_resort_reports, fetch_point_forecast, fetch_snotel
+from .sources import fetch_co_resort_reports, fetch_point_forecast, fetch_snotel, haversine_km
 from .zones import M_TO_FT
 
 REGIONS = ("front-range", "central", "northern", "san-juan")
+# (lat, lon, elevation ft) of each resort SNOTEL station (NRCS AWDB); weights SNOTEL against OnTheSnow
+STATIONS: dict[str, tuple[float, float, float]] = {
+    "1041:CO:SNTL": (39.59871, -106.51113, 8530),
+    "335:CO:SNTL": (39.80364, -105.77786, 11300),
+    "380:CO:SNTL": (38.89435, -106.95327, 10190),
+    "415:CO:SNTL": (39.48917, -106.17154, 10500),
+    "485:CO:SNTL": (39.38014, -106.19784, 11310),
+    "505:CO:SNTL": (39.64646, -105.8694, 11110),
+    "531:CO:SNTL": (39.36092, -106.05999, 11600),
+    "542:CO:SNTL": (39.07543, -106.61154, 10570),
+    "551:CO:SNTL": (40.53285, -105.88747, 10140),
+    "564:CO:SNTL": (39.93659, -105.59031, 9700),
+    "586:CO:SNTL": (37.79895, -107.92475, 10190),
+    "602:CO:SNTL": (39.67428, -105.90264, 11410),
+    "629:CO:SNTL": (37.84737, -107.72657, 10030),
+    "663:CO:SNTL": (40.03581, -105.5452, 9940),
+    "669:CO:SNTL": (39.07818, -107.14388, 9190),
+    "680:CO:SNTL": (38.81982, -106.58962, 9600),
+    "701:CO:SNTL": (38.48864, -106.33967, 10790),
+    "709:CO:SNTL": (40.36735, -106.74118, 9390),
+    "713:CO:SNTL": (37.89168, -107.71389, 11060),
+    "737:CO:SNTL": (39.01467, -107.04933, 10640),
+    "825:CO:SNTL": (40.5374, -106.67655, 10610),
+    "842:CO:SNTL": (39.61765, -106.38019, 10290),
+    "874:CO:SNTL": (37.47903, -106.80234, 10930),
+}
+
+
 PASSES = ("ikon", "epic", "independent")
 
 
@@ -280,10 +308,30 @@ class ResortAssessment:
     fcst48_in: float | None
     peak_wind_mph: float | None
     live: bool  # resort-reported lift/run counts were available
+    freezing_level_ft: float | None = None  # tour-day daytime max
 
 
-def _best(*xs: float | None) -> float:
-    return max([0.0, *(x for x in xs if x is not None)])  # SNOTEL depth deltas go negative as snow settles
+def snotel_trust(resort: Resort, triplet: str | None) -> float:
+    """How far one SNOTEL station represents the resort: 0.9 right at it and level with mid-mountain, 0.2 floor.
+
+    Falls 0.02 per km and 0.02 per 100 ft of elevation gap; unknown station = 0.5.
+    """
+    if triplet not in STATIONS:
+        return 0.5
+    lat, lon, elev = STATIONS[triplet]
+    km, dz = haversine_km(resort.lat, resort.lon, lat, lon), abs(elev - resort.mid_elev_m * M_TO_FT)
+    return max(0.2, 0.9 - 0.02 * km - 0.0002 * dz)
+
+
+def _snow(snotel: float | None, reported: float | None, trust: float = 0.5) -> float:
+    """Blend SNOTEL (a point sensor that settles) with OnTheSnow (resort-reported) by `trust` in SNOTEL.
+
+    A report more than 3x SNOTEL plus 10" is treated as an outlier and ignored.
+    """
+    if snotel is None or reported is None:
+        return max(0.0, snotel or reported or 0.0)  # SNOTEL depth deltas go negative as snow settles
+    snotel = max(0.0, snotel)
+    return snotel if reported > 3 * snotel + 10 else trust * snotel + (1 - trust) * reported
 
 
 def score_resort(
@@ -292,12 +340,14 @@ def score_resort(
     today: Storm | None,
     next_day: Storm | None,
     report: dict[str, float | None] | None,
+    trust: float = 0.5,
 ) -> ResortAssessment:
     """Inbounds powder score 0-100. No CAIC danger or leeward loading: lifts and patrol handle those."""
     rep = report or {}
-    snow24 = _best(tel.depth[0] if tel else None, rep.get("snow_24h_in"))
+    snow24 = _snow(tel.depth[0] if tel else None, rep.get("snow_24h_in"), trust)
     d72 = (tel.depth[2] if tel else None, rep.get("snow_72h_in"))
-    snow72 = _best(*d72)
+    snow72 = _snow(*d72, trust)
+    fresh = fresh_weight(today.days_out if today else 0)  # observed snow is as of now, not the tour day
     swe72 = tel.swe[2] if tel else None
     f24 = None if today is None or today.forecast_snow_in is None else today.forecast_snow_in
     f48 = None if f24 is None else f24 + (next_day.forecast_snow_in or 0.0 if next_day else 0.0)
@@ -313,28 +363,30 @@ def score_resort(
     )
 
     score = 25.0
-    score += min(30.0, 1.5 * snow24 + 0.5 * snow72 + 4 * max(0.0, swe72 or 0.0))
-    score += min(25.0, 1.5 * (f24 or 0.0) + 0.5 * ((f48 or 0.0) - (f24 or 0.0)))
+    score += min(30.0, fresh * (1.5 * snow24 + 0.5 * snow72))  # SWE is the same snow again: display only
+    prev24 = today.prev24_in if today else 0.0
+    score += min(25.0, 1.5 * (f24 or 0.0) + prev24 + 0.5 * ((f48 or 0.0) - (f24 or 0.0)))
     score += 7.5 if open_frac is None else 15 * open_frac  # unknown terrain: assume half open
     score -= thin_base_penalty(base)
-    cold = (
-        tel is not None and tel.density_pct is not None and tel.density_pct <= 9 and today is not None
-        and today.max_temp_f is not None and today.max_temp_f < 28
-    )  # fmt: skip
-    if cold:
-        score += 10
-    if today and today.freezing_level_ft is not None and today.freezing_level_ft > resort.mid_elev_m * M_TO_FT:
-        score -= 10  # rain-affected or heavy snow at mid-mountain
+    if tel and tel.density_pct is not None and today and today.max_temp_f is not None:
+        # cold smoke: full at density <=9% and high <28F, fading to 0 by 12% / 31F; needs fresh snow to matter
+        dry = min(1.0, max(0.0, (12 - tel.density_pct) / 3)) * min(1.0, max(0.0, (31 - today.max_temp_f) / 3))
+        score += 10 * dry * min(1.0, (fresh * snow72 + (f48 or 0.0)) / 3)
+    fl = today.freezing_level_ft if today else None
+    if fl is not None:  # ramp 0 at 1000 ft below mid-mountain to 10 at 1500 ft above; halved when no snow is falling
+        warm = min(1.0, max(0.0, (fl - resort.mid_elev_m * M_TO_FT + 1000) / 2500))
+        score -= 10 * warm * (1.0 if (f48 or 0.0) >= 1.0 else 0.5)
     peak = today.day_peak_mph if today else None
     status = "Good"
-    if peak is not None and peak >= resort.wind_hold_mph:
-        status, score = "WIND HOLD RISK", score - 20
-    elif peak is not None and peak >= 25:
-        status, score = "Breezy", score - 5
+    if peak is not None:  # ramps: -5 by 30 mph, then -15 more over the last 10 mph before the hold threshold
+        score -= 5 * min(1.0, max(0.0, (peak - 20) / 10)) + 15 * min(
+            1.0, max(0.0, (peak - resort.wind_hold_mph + 10) / 10)
+        )
+        status = "WIND HOLD RISK" if peak >= resort.wind_hold_mph else "Breezy" if peak >= 25 else "Good"
     return ResortAssessment(
         resort, round(max(0.0, min(100.0, score)), 1), status, base,
         None if open_frac is None else 100 * open_frac, swe72, None if all(x is None for x in d72) else snow72,
-        f24, f48, peak, open_frac is not None,
+        f24, f48, peak, open_frac is not None, fl,
     )  # fmt: skip
 
 
@@ -395,10 +447,11 @@ def assess_resorts(db: DB, resorts: Sequence[Resort], tour: date, now: datetime)
         if cached is None:
             continue
         fc = cached[0]
-        tel = next((t for i in r.snotel_ids if (t := snotel_summary(db.load_obs(i)))), None)
+        hit = next(((t, i) for i in r.snotel_ids if (t := snotel_summary(db.load_obs(i)))), None)
+        tel, trust = (hit[0], snotel_trust(r, hit[1])) if hit else (None, 0.5)
         today = storm_summary(fc, now, tour)
         nxt = storm_summary(fc, now, tour + timedelta(days=1))
-        out.append(score_resort(r, tel, today, nxt, db.load_report(r.onthesnow_slug)))
+        out.append(score_resort(r, tel, today, nxt, db.load_report(r.onthesnow_slug), trust))
     if not out:
         raise NoData("No cached resort forecasts: run `powline resorts` without --no-sync.")
     return sorted(out, key=lambda a: a.score, reverse=True)

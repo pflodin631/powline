@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from .analysis import SLAB_WIND_MPH, Storm, Tel, compass, wind_aspects
+from .analysis import SLAB_WIND_MPH, Storm, Tel, compass, fresh_weight, wind_aspects
 from .models import CaicProps
 from .zones import M_TO_FT, Sport, Zone
 
@@ -129,15 +129,16 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sp
         flags.append("Every Plan A aspect is wind-loaded under active slab risk: Plan A suppressed")
     swe72 = tel.swe[2] if tel and tel.swe[2] is not None else None
     depth72 = tel.depth[2] if tel and tel.depth[2] is not None else None
-    new_in = max(depth72 or 0.0, storm.trailing72_in) + storm.forward_in
-    swe_in = swe72 if swe72 is not None else 0.1 * new_in
-
-    pts = 35 * min(1.0, new_in / 12)
-    pts += 10 * min(1.0, max(swe_in, 0.0) / 1.2)
-    if lee:
-        pts += 15 * sum(a in lee for a in zone.aspects) / len(zone.aspects)
+    fresh = fresh_weight(storm.days_out)
+    new_in = max(depth72 or 0.0, storm.trailing72_in) * fresh + storm.forward_in
+    swe_in = (swe72 * fresh if swe72 is not None else 0.1 * max(depth72 or 0.0, storm.trailing72_in) * fresh) + (
+        0.1 * storm.forward_in
+    )
+    # depth and water equivalent are two views of one storm: average them, don't add them.
+    # Wind loading earns no points: it only shapes which aspects are safe (plan, tactical notes).
+    pts = 55 * (min(1.0, new_in / 12) + min(1.0, max(swe_in, 0.0) / 1.2)) / 2
     if storm.temp_f is not None:
-        pts += 15 * min(1.0, max(0.0, (32 - storm.temp_f) / 17))
+        pts += 20 * min(1.0, max(0.0, (32 - storm.temp_f) / 17))
     pts += 2.5 * zone.terrain_score(sport)
     base = tel.base_depth_in if tel else None
     if penalty := thin_base_penalty(base):

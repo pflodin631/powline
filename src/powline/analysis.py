@@ -19,6 +19,11 @@ def compass(deg: float) -> str:
     return COMPASS[round(deg % 360 / 45) % 8]
 
 
+def fresh_weight(days_out: int) -> float:
+    """Share of already-fallen snow still counted as fresh on the tour day: settles/wind-packs, gone after 4 days."""
+    return max(0.0, 1 - days_out / 4)
+
+
 def angle_diff(a: float, b: float) -> float:
     return abs((a - b + 180) % 360 - 180)
 
@@ -82,7 +87,7 @@ def snotel_summary(obs: Sequence[DayObs]) -> Tel | None:
 @dataclass(frozen=True)
 class Storm:
     trailing72_in: float
-    forward_in: float  # snowfall from now to min(now + 48h, tour-day 16:00); hours in forward_h
+    forward_in: float  # snowfall in the 48h before tour-day 16:00, from now at the earliest; hours in forward_h
     freezing_ft: float | None
     freezing_trend: str  # rising / falling / steady
     temp_f: float | None  # mean over the storm-to-tour window
@@ -96,6 +101,8 @@ class Storm:
     max_temp_f: float | None = None  # tour-day daytime high
     freezing_level_ft: float | None = None  # tour-day daytime max
     forward_h: int = 48  # hours forward_in covers
+    prev24_in: float = 0.0  # forecast snow in the 24h before tour-day midnight (from now at the earliest)
+    days_out: int = 0  # tour date minus today; observed snow goes stale as this grows
 
 
 def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
@@ -106,7 +113,10 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
     idx = [i for i, t in enumerate(h.time) if t0 <= t <= max(t1, now)]
     past = [i for i in idx if h.time[i] <= now]
     win = [i for i in idx if h.time[i] >= t1 - timedelta(days=7)]  # wind/temp: at most the 7d before the tour
-    fwd = [i for i in idx if now < h.time[i] <= now + timedelta(hours=48)]
+    fwd = [i for i in idx if now < h.time[i] <= now + timedelta(hours=48)]  # freezing-level trend only
+    d0 = datetime.combine(tour, datetime.min.time())
+    prev = [i for i in idx if max(now, d0 - timedelta(hours=24)) < h.time[i] <= d0]
+    pre = [i for i in idx if max(now, t1 - timedelta(hours=48)) < h.time[i] <= t1]
 
     def snow(ix: Sequence[int]) -> float:
         return round(math.fsum(fin(h.snowfall[i] for i in ix)), 1)
@@ -149,7 +159,7 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
     fl_now = fin(h.freezing_level_height[i] for i in past[-1:]) if past else []
     return Storm(
         trailing72_in=snow(past),
-        forward_in=snow(fwd),
+        forward_in=snow(pre),
         freezing_ft=round(fl_now[0] * to_ft) if fl_now else None,
         freezing_trend=trend,
         temp_f=None if temp is None else round(temp, 1),
@@ -160,7 +170,9 @@ def storm_summary(fc: Forecast, now: datetime, tour: date) -> Storm:
         forecast_snow_in=snow(day) if day else None,
         day_peak_mph=peak,
         day_wind_mph=mean(day_ws),
-        forward_h=len(fwd),
+        forward_h=len(pre),
+        prev24_in=snow(prev),
+        days_out=max(0, (tour - now.date()).days),
         max_temp_f=None if tmax is None else round(tmax),
         freezing_level_ft=None if flmax is None else round(flmax * to_ft),
     )
