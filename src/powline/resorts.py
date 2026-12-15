@@ -22,6 +22,7 @@ STATIONS: dict[str, tuple[float, float, float]] = {
     "1041:CO:SNTL": (39.59871, -106.51113, 8530),
     "335:CO:SNTL": (39.80364, -105.77786, 11300),
     "380:CO:SNTL": (38.89435, -106.95327, 10190),
+    "387:CO:SNTL": (37.65751, -107.80287, 8990),
     "415:CO:SNTL": (39.48917, -106.17154, 10500),
     "485:CO:SNTL": (39.38014, -106.19784, 11310),
     "505:CO:SNTL": (39.64646, -105.8694, 11110),
@@ -33,13 +34,13 @@ STATIONS: dict[str, tuple[float, float, float]] = {
     "602:CO:SNTL": (39.67428, -105.90264, 11410),
     "629:CO:SNTL": (37.84737, -107.72657, 10030),
     "663:CO:SNTL": (40.03581, -105.5452, 9940),
-    "669:CO:SNTL": (39.07818, -107.14388, 9190),
     "680:CO:SNTL": (38.81982, -106.58962, 9600),
     "701:CO:SNTL": (38.48864, -106.33967, 10790),
     "709:CO:SNTL": (40.36735, -106.74118, 9390),
     "713:CO:SNTL": (37.89168, -107.71389, 11060),
     "737:CO:SNTL": (39.01467, -107.04933, 10640),
     "825:CO:SNTL": (40.5374, -106.67655, 10610),
+    "840:CO:SNTL": (37.48563, -106.83528, 10140),
     "842:CO:SNTL": (39.61765, -106.38019, 10290),
     "874:CO:SNTL": (37.47903, -106.80234, 10930),
 }
@@ -258,7 +259,7 @@ RESORTS: tuple[Resort, ...] = (
         -107.8142,
         3150,
         3299,
-        ("386:CO:SNTL", "629:CO:SNTL"),
+        ("387:CO:SNTL", "629:CO:SNTL"),
         "purgatory",
         38,
     ),
@@ -271,7 +272,7 @@ RESORTS: tuple[Resort, ...] = (
         -106.7936,
         3350,
         3628,
-        ("874:CO:SNTL", "669:CO:SNTL"),
+        ("874:CO:SNTL", "840:CO:SNTL"),
         "wolf-creek-ski-area",
         40,
     ),
@@ -326,12 +327,13 @@ def snotel_trust(resort: Resort, triplet: str | None) -> float:
 def _snow(snotel: float | None, reported: float | None, trust: float = 0.5) -> float:
     """Blend SNOTEL (a point sensor that settles) with OnTheSnow (resort-reported) by `trust` in SNOTEL.
 
-    A report more than 3x SNOTEL plus 10" is treated as an outlier and ignored.
+    A report more than 3x SNOTEL plus 10" is treated as an outlier and ignored, unless the station is a poor proxy
+    (trust < 0.5): a far or off-elevation sensor missing the storm must not veto the resort's own report.
     """
     if snotel is None or reported is None:
         return max(0.0, snotel or reported or 0.0)  # SNOTEL depth deltas go negative as snow settles
     snotel = max(0.0, snotel)
-    return snotel if reported > 3 * snotel + 10 else trust * snotel + (1 - trust) * reported
+    return snotel if trust >= 0.5 and reported > 3 * snotel + 10 else trust * snotel + (1 - trust) * reported
 
 
 def score_resort(
@@ -371,17 +373,18 @@ def score_resort(
     if tel and tel.density_pct is not None and today and today.max_temp_f is not None:
         # cold smoke: full at density <=9% and high <28F, fading to 0 by 12% / 31F; needs fresh snow to matter
         dry = min(1.0, max(0.0, (12 - tel.density_pct) / 3)) * min(1.0, max(0.0, (31 - today.max_temp_f) / 3))
-        score += 10 * dry * min(1.0, (fresh * snow72 + (f48 or 0.0)) / 3)
+        score += 10 * dry * min(1.0, (fresh * snow72 + prev24 + (f48 or 0.0)) / 3)
     fl = today.freezing_level_ft if today else None
-    if fl is not None:  # ramp 0 at 1000 ft below mid-mountain to 10 at 1500 ft above; halved when no snow is falling
+    # freezing level: ramp 0 at 1000 ft below mid-mountain to 10 at 1500 ft above; halved with no snow forecast
+    if fl is not None:
         warm = min(1.0, max(0.0, (fl - resort.mid_elev_m * M_TO_FT + 1000) / 2500))
-        score -= 10 * warm * (1.0 if (f48 or 0.0) >= 1.0 else 0.5)
+        score -= 10 * warm * (0.5 + 0.5 * min(1.0, f48 or 0.0))
     peak = today.day_peak_mph if today else None
     status = "Good"
     if peak is not None:  # ramps: -5 by 30 mph, then -15 more over the last 10 mph before the hold threshold
-        score -= 5 * min(1.0, max(0.0, (peak - 20) / 10)) + 15 * min(
-            1.0, max(0.0, (peak - resort.wind_hold_mph + 10) / 10)
-        )
+        breezy = min(1.0, max(0.0, (peak - 20) / 10))
+        hold = min(1.0, max(0.0, (peak - resort.wind_hold_mph + 10) / 10))
+        score -= 5 * breezy + 15 * hold
         status = "WIND HOLD RISK" if peak >= resort.wind_hold_mph else "Breezy" if peak >= 25 else "Good"
     return ResortAssessment(
         resort, round(max(0.0, min(100.0, score)), 1), status, base,

@@ -173,15 +173,13 @@ The danger rating changes the plan and subtracts points; it does not push a zone
 
 ### `Score` (0-100): descent quality, not safety
 
-The score estimates how good the descent is likely to be. **A high score never means lower hazard.** Fresh snow,
-wind-deposited snow and cold temperatures make good snow, and they often build slabs too.
+The score estimates how good the descent is likely to be. **A high score never means lower hazard.** Fresh snow
+and cold temperatures make good snow, and they often build slabs too.
 
 | Term | Max | How it is computed |
 | --- | --- | --- |
-| New snow | 35 | `max(SNOTEL 72h depth change, model snowfall over the past 72 h)` + model snowfall from run time to tour-day 16:00, at most 48 h. Full points at 12". |
-| SWE | 10 | SNOTEL 72h SWE change (if missing, 10% of the new-snow figure). Full points at 1.2". |
-| Wind loading | 15 | Share of the zone's primary descent aspects that are leeward to the window-mean wind (see `Ridge wind`). Loaded aspects add points. |
-| Cold snow | 15 | Model 2 m temperature averaged from 72 h ago to tour day 16:00 (never more than the 7 days before it). Full points at ≤15 °F, zero at ≥32 °F. |
+| New snow and SWE | 55 | Average of two terms, each 0-1: depth (`max(SNOTEL 72h depth change, model snowfall over the past 72 h)` + model snowfall in the 48 h before tour-day 16:00 (from now at the earliest); full at 12") and water equivalent (SNOTEL 72h SWE change, or 10% of the depth figure, plus 10% of the forecast snow; full at 1.2"). Snow already on the ground counts `1 - days_out/4` of its depth, so it is gone for a tour day 4 or more days out. Wind loading earns no points: it only picks the safe aspects. |
+| Cold snow | 20 | Model 2 m temperature averaged from 72 h ago to tour day 16:00 (never more than the 7 days before it). Full points at ≤15 °F, zero at ≥32 °F. |
 | Terrain | 25 | `2.5 × max(0, fall_line − round(k × flat_exit_mi))`, from the zone catalog, with `k` = 2 for `SPORT=snowboard` (default), 1 for `splitboard` and 0.5 for `ski`. Rewards direct fall lines and short flat exits. |
 | Thin base | −10 | Below a 24" SNOTEL base: `−0.6` per inch short, capped at −10. Stands in for early-season rocks and stumps. |
 | Danger | −24 | Applies only when Plan A is suppressed: `−8 × (rating − 2)`, with no or expired rating counted as 3. That gives −8 at Considerable, −16 High, −24 Extreme, and −8 when wind-slab suppression happens at Low or Moderate. Halved when Plan B is sheltered trees. |
@@ -189,7 +187,7 @@ wind-deposited snow and cold temperatures make good snow, and they often build s
 Rough bands: `75+` is a prime storm cycle, `55-74` a solid tour, `50-54` marginal, and `<50` low-tide,
 wind-scoured or thin. Scores rarely pass 85-90, because big storms usually bring Considerable and its penalty.
 
-The score depends on when you run it, because the forward-48 h snowfall is counted from now, not from the tour
+The score depends on when you run it, because the forecast snowfall is counted from now, not from the tour
 day. A Thursday score for Saturday and a Friday-night score for Saturday will differ, so re-run it the evening
 before.
 

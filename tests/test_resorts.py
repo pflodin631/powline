@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -11,10 +12,14 @@ from typer.testing import CliRunner
 import powline.cli as cli
 from powline import sources
 from powline.analysis import Storm, Tel
+from powline.briefing import ahead_text
 from powline.cli import app
-from powline.resorts import RESORTS, score_resort, select_resorts, snotel_trust
+from powline.resorts import RESORTS, STATIONS, score_resort, select_resorts, snotel_trust
+from powline.scoring import assess
+from powline.zones import BY_SLUG
 
 from .conftest import NOW, raw
+from .test_scoring import STORM, TEL, props
 
 runner = CliRunner()
 WP = next(r for r in RESORTS if r.slug == "winter-park")
@@ -384,3 +389,38 @@ def test_snotel_trust_falls_with_distance_and_elevation_gap() -> None:
     rep = {**FULL, "snow_72h_in": 8.0}
     hi, lo = (score_resort(WP, tel(0, 4, None, 40), storm(), storm(), rep, t).snow72_in for t in (0.9, 0.2))
     assert hi == 4.4 and lo == 7.2  # more trust in SNOTEL pulls the blend toward its 4"
+
+
+def test_poor_snotel_proxy_does_not_veto_a_big_resort_report() -> None:
+    rep = {**FULL, "snow_72h_in": 20.0}
+    far = score_resort(WP, tel(0, 0, None, 40), storm(), storm(), rep, 0.2)
+    assert far.snow72_in == 16.0  # 0.2 * 0 + 0.8 * 20, not the SNOTEL 0
+
+
+def test_warm_penalty_ramps_with_forecast_snow_not_a_cliff() -> None:
+    def score(snow: float, fl: float) -> float:
+        today = storm(forecast_snow_in=snow, freezing_level_ft=fl)
+        return score_resort(WP, tel(1, 10, 8, 40), today, storm(), None).score
+
+    def penalty(snow: float) -> float:
+        return score(snow, 8000) - score(snow, 20000)
+
+    assert penalty(0.0) == pytest.approx(5, abs=0.2) and penalty(0.5) == pytest.approx(7.5, abs=0.2)
+    assert penalty(1.0) == pytest.approx(10, abs=0.2)
+
+
+def test_every_resort_snotel_station_has_coordinates() -> None:
+    assert {i for r in RESORTS for i in r.snotel_ids} <= STATIONS.keys()
+
+
+def test_ahead_text_far_out_tour_is_not_labelled_next_hours() -> None:
+    assert "next" in ahead_text(storm(days_out=1)) and "48h before the tour" in ahead_text(storm(days_out=2))
+
+
+def test_forecast_snow_before_the_tour_day_counts_and_zone_snow_goes_stale() -> None:
+    base = score_resort(WP, tel(0, 0, None, 40), storm(), storm(), FULL).score
+    assert score_resort(WP, tel(0, 0, None, 40), storm(prev24_in=4.0), storm(), FULL).score == pytest.approx(base + 4)
+
+    zone = BY_SLUG["berthoud-pass"]
+    fresh_, stale = (assess(zone, props(2), TEL, replace(STORM, days_out=d)).score for d in (0, 4))
+    assert fresh_ > stale

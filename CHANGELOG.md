@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Resort and zone scores are tour-aware: snow already on the ground fades over 4 days, so a far-out tour day is judged
+  on forecast snow. Cold smoke, warm freezing level and wind now ramp instead of switching at one threshold.
+- Resort scores average SNOTEL and OnTheSnow by how well the station represents the resort (distance and elevation),
+  instead of taking the larger. A report far above SNOTEL is ignored as an outlier when the station is a good proxy.
+- Zone scores no longer award points for wind loading, and depth and SWE are averaged rather than added.
+- `powline resorts` shows the tour-day freezing level.
+
 ## 0.9.1 - 2026-12-08
 
 ### Added

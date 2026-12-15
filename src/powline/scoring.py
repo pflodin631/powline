@@ -130,10 +130,9 @@ def assess(zone: Zone, caic: CaicProps | None, tel: Tel | None, storm: Storm, sp
     swe72 = tel.swe[2] if tel and tel.swe[2] is not None else None
     depth72 = tel.depth[2] if tel and tel.depth[2] is not None else None
     fresh = fresh_weight(storm.days_out)
-    new_in = max(depth72 or 0.0, storm.trailing72_in) * fresh + storm.forward_in
-    swe_in = (swe72 * fresh if swe72 is not None else 0.1 * max(depth72 or 0.0, storm.trailing72_in) * fresh) + (
-        0.1 * storm.forward_in
-    )
+    seen = max(depth72 or 0.0, storm.trailing72_in) * fresh
+    new_in = seen + storm.forward_in
+    swe_in = (max(swe72, 0.0) * fresh if swe72 is not None else 0.1 * seen) + 0.1 * storm.forward_in
     # depth and water equivalent are two views of one storm: average them, don't add them.
     # Wind loading earns no points: it only shapes which aspects are safe (plan, tactical notes).
     pts = 55 * (min(1.0, new_in / 12) + min(1.0, max(swe_in, 0.0) / 1.2)) / 2
