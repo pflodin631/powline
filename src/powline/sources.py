@@ -162,8 +162,9 @@ async def measure_spot(client: httpx.AsyncClient, name: str, lat: float, lon: fl
 
 
 ONTHESNOW_URL = "https://www.onthesnow.com/colorado/skireport"
-_ROW = re.compile(r"<tr[^>]*>\s*<th[^>]*>\s*<a[^>]*href=\"/colorado/([\w-]+)/skireport\"[^>]*>.*?</tr>", re.S)
+_ROW = re.compile(r"<tr[^>]*>\s*<td[^>]*>\s*<a[^>]*href=\"/colorado/([\w-]+)/skireport\"[^>]*>.*?</tr>", re.S)
 _CELL = re.compile(r"<td[^>]*>(.*?)</td>", re.S)
+_LAST24 = re.compile(r"Last 24 hours · (\d+(?:\.\d+)?)")
 
 
 def _nums(cell: str) -> list[float]:
@@ -171,19 +172,20 @@ def _nums(cell: str) -> list[float]:
 
 
 def parse_resort_reports(html: str) -> dict[str, dict[str, float | None]]:
-    """OnTheSnow table rows -> {slug: report}. Columns: base, lifts open / total, runs open / total, 3-day snowfall.
+    """OnTheSnow table rows -> {slug: report}. Columns: name, pass, 3-day snowfall, forecast, base, lifts, runs.
 
-    shortcut: the page has no 24 h column, so snow_24h_in is None; a base range ("10-19") becomes its midpoint.
+    24 h snowfall is only in the chart's labels. A base range ("10-19") becomes its midpoint.
     """
     out: dict[str, dict[str, float | None]] = {}
     for m in _ROW.finditer(html):
         cells = [_nums(c) for c in _CELL.findall(m.group(0))]
-        if len(cells) < 4:
+        if len(cells) < 7:
             continue
-        base, lifts, runs, snow = cells[:4]
+        snow, base, lifts, runs = cells[2], cells[4], cells[5], cells[6]
+        last24 = _LAST24.search(m.group(0))
         out[m.group(1)] = {
             "reported_base_in": sum(base) / len(base) if base else None,
-            "snow_24h_in": None,
+            "snow_24h_in": float(last24.group(1)) if last24 else None,
             "snow_72h_in": snow[0] if snow else None,
             "lifts_open": lifts[0] if len(lifts) == 2 else None,
             "lifts_total": lifts[1] if len(lifts) == 2 else None,
@@ -194,12 +196,14 @@ def parse_resort_reports(html: str) -> dict[str, dict[str, float | None]]:
 
 
 async def fetch_co_resort_reports(client: httpx.AsyncClient | None = None) -> dict[str, dict[str, float | None]]:
-    """Best effort: {} on any HTTP or parse failure so SNOTEL + Open-Meteo still render."""
+    """Best effort: {} if OnTheSnow is unreachable. ValueError if the page loads but no resort parses."""
     headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) powline"}
     try:
         async with httpx.AsyncClient(follow_redirects=True) as own:
             r = await (client or own).get(ONTHESNOW_URL, headers=headers, timeout=10)
         r.raise_for_status()
-        return parse_resort_reports(r.text)
-    except (httpx.HTTPError, ValueError):
+    except httpx.HTTPError:
         return {}
+    if not (got := parse_resort_reports(r.text)):
+        raise ValueError("page loaded but no resorts parsed; its layout may have changed")
+    return got

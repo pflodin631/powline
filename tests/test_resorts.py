@@ -91,23 +91,27 @@ def test_score_wet_and_breezy() -> None:
 def test_parse_reports() -> None:
     got = sources.parse_resort_reports(raw("onthesnow.html").decode())
     assert got["winter-park-resort"] == {
-        "reported_base_in": 21, "snow_24h_in": None, "snow_72h_in": 12, "lifts_open": 9, "lifts_total": 24,
-        "runs_open": 21, "runs_total": 171,
+        "reported_base_in": 26.5, "snow_24h_in": 3, "snow_72h_in": 9, "lifts_open": 18, "lifts_total": 24,
+        "runs_open": 53, "runs_total": 171,
     }  # fmt: skip
-    assert got["wolf-creek-ski-area"]["reported_base_in"] == 50
+    assert got["wolf-creek-ski-area"]["reported_base_in"] == 52
+    assert got["silverton-mountain"]["reported_base_in"] is None
 
 
 @respx.mock
 async def test_fetch_reports_ok_and_failure() -> None:
     route = respx.get(sources.ONTHESNOW_URL).respond(content=raw("onthesnow.html"))
-    assert set(await sources.fetch_co_resort_reports()) == {"winter-park-resort", "wolf-creek-ski-area"}
+    assert set(await sources.fetch_co_resort_reports()) == {
+        "winter-park-resort", "wolf-creek-ski-area", "silverton-mountain"
+    }  # fmt: skip
     assert "Mozilla" in route.calls.last.request.headers["user-agent"]
     route.respond(status_code=500)
     assert await sources.fetch_co_resort_reports() == {}
     route.mock(side_effect=httpx.ConnectError("down"))
     assert await sources.fetch_co_resort_reports() == {}
-    route.respond(content=b"<html>nothing</html>")
-    assert await sources.fetch_co_resort_reports() == {}
+    route.mock(side_effect=None, return_value=httpx.Response(200, content=b"<html>nothing</html>"))
+    with pytest.raises(ValueError, match="no resorts parsed"):
+        await sources.fetch_co_resort_reports()
 
 
 def mock_resorts(reports: bool = True) -> None:
@@ -215,10 +219,10 @@ def test_open_pct_prefers_runs_then_lifts() -> None:
 def test_parse_reports_garbage_and_partial() -> None:
     assert sources.parse_resort_reports("") == {}
     assert sources.parse_resort_reports("<html>no table</html>") == {}
-    row = '<tr><th scope="row"><a href="/colorado/vail/skireport">Vail</a></th><td>-</td><td>-</td></tr>'
-    assert sources.parse_resort_reports(row) == {}  # too few cells: skipped, no crash
-    row = '<tr><th><a href="/colorado/vail/skireport">Vail</a></th><td>-</td><td>-</td><td>-</td><td>-</td></tr>'
-    assert sources.parse_resort_reports(row)["vail"]["reported_base_in"] is None
+    link = '<td><a href="/colorado/vail/skireport">Vail</a></td>'
+    assert sources.parse_resort_reports(f"<tr>{link}<td>-</td></tr>") == {}  # too few cells: skipped, no crash
+    got = sources.parse_resort_reports(f"<tr>{link}{'<td>-</td>' * 6}</tr>")["vail"]
+    assert got["reported_base_in"] is None and got["snow_24h_in"] is None
 
 
 def test_db_reports_roundtrip_and_prune() -> None:
@@ -276,6 +280,10 @@ async def test_sync_resorts_only_selected_and_survives_failures(monkeypatch: pyt
         log, failed = await sync_resorts(db, c, NOW, sj)
     assert any("SNOTEL" in f for f in failed) and sum("Open-Meteo forecast" in f for f in failed) == 2
     assert not any("OnTheSnow" in f for f in failed)  # best effort: silent
+    respx.get(sources.ONTHESNOW_URL).respond(content=b"<html>redesigned</html>")
+    async with httpx.AsyncClient() as c:
+        _, failed = await sync_resorts(db, c, NOW, sj)
+    assert any("OnTheSnow" in f for f in failed)
 
 
 def test_config_file_edge_cases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

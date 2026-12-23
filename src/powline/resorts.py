@@ -260,7 +260,7 @@ RESORTS: tuple[Resort, ...] = (
         3150,
         3299,
         ("387:CO:SNTL", "629:CO:SNTL"),
-        "purgatory",
+        "durango-mountain-resort",
         38,
     ),
     Resort(
@@ -427,8 +427,11 @@ async def sync_resorts(
                 ok += 1
         return [f"Open-Meteo: {ok} resorts"] if ok else [], failed
 
-    async def reports() -> tuple[list[str], list[str]]:  # best effort: never a failure
-        got = await fetch_co_resort_reports(client)
+    async def reports() -> tuple[list[str], list[str]]:  # an outage is silent; an unparseable page is not
+        try:
+            got = await fetch_co_resort_reports(client)
+        except ValueError as e:
+            return [], [f"OnTheSnow lift/run counts ({e})"]
         db.save_reports(got, now)
         return [f"OnTheSnow: {len(got)} resorts"] if got else [], []
 

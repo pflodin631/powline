@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+- Lift/run counts, base and 72h snow from OnTheSnow parse again after the site's redesign, and Purgatory matches
+  its new slug. 24h snow is now read too, so resort scores can shift. A page that loads but yields no resorts is
+  reported as a failed source.
+
 ### Changed
 - Resort and zone scores are tour-aware: snow already on the ground fades over 4 days, so a far-out tour day is judged
   on forecast snow. Cold smoke, warm freezing level and wind now ramp instead of switching at one threshold.
