@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-23
+
 ### Fixed
 - Lift/run counts, base and 72h snow from OnTheSnow parse again after the site's redesign, and Purgatory matches
   its new slug. 24h snow is now read too, so resort scores can shift. A page that loads but yields no resorts is
