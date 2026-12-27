@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.10.1 - 2026-12-27
+
+### Fixed
+- powline starts on Windows: `tzdata` is now a dependency, so the `America/Denver` time zone is always available.
+- Files are read and written as UTF-8, and piped or redirected output no longer crashes on symbols like `⚠`. A
+  `zones.toml` saved in another encoding with non-ASCII characters is now reported as bad; re-save it as UTF-8.
+
 ## 0.10.0 - 2026-12-23
 
 ### Fixed
