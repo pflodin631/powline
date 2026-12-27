@@ -38,7 +38,7 @@ def test_select_default_and_overrides(monkeypatch: pytest.MonkeyPatch, tmp_path:
     monkeypatch.setenv("POWLINE_RESORT_REGION", "San Juan")
     assert names() == {"telluride", "silverton", "purgatory", "wolf-creek"}
     monkeypatch.delenv("POWLINE_RESORT_REGION")
-    (tmp_path / "config.toml").write_text('default_resort_region = "northern"\n')
+    (tmp_path / "config.toml").write_text('default_resort_region = "northern"\n', encoding="utf-8")
     assert names() == {"steamboat"}
     assert names(region="Front Range") >= {"copper"}
     assert names(region="san-juan") == {"telluride", "silverton", "purgatory", "wolf-creek"}
@@ -288,11 +288,11 @@ async def test_sync_resorts_only_selected_and_survives_failures(monkeypatch: pyt
 
 def test_config_file_edge_cases(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     cfg = tmp_path / "config.toml"
-    cfg.write_text("not [valid toml")
+    cfg.write_text("not [valid toml", encoding="utf-8")
     assert names() >= {"copper"}  # broken file falls back to front-range
-    cfg.write_text("default_resort_region = 5\n")
+    cfg.write_text("default_resort_region = 5\n", encoding="utf-8")
     assert names() >= {"copper"}  # wrong type ignored
-    cfg.write_text('default_resort_region = "central"\n')
+    cfg.write_text('default_resort_region = "central"\n', encoding="utf-8")
     assert names() == {"vail", "beaver-creek", "aspen-snowmass", "crested-butte", "monarch"}
     monkeypatch.setenv("POWLINE_RESORT_REGION", "")  # empty env var is ignored
     assert "vail" in names()
@@ -352,7 +352,7 @@ def test_cli_sync_failure_banner_and_synced_once(env: Path, wide: None) -> None:
 
 def test_cli_narrow_terminal_keeps_one_line_rows(env: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "now_local", lambda: NOW)
-    monkeypatch.setattr(cli, "console", Console(width=70))
+    monkeypatch.setattr(cli, "console", Console(width=70, legacy_windows=False))
     with respx.mock:
         mock_resorts()
         r = runner.invoke(app, ["resorts", "--date", "2026-12-05", "--days", "1"])

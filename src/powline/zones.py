@@ -585,9 +585,9 @@ def load_custom(path: Path) -> tuple[Zone, ...]:
     if not path.exists():
         return ()
     try:
-        tables = tomllib.loads(path.read_text()).get("zone", [])
+        tables = tomllib.loads(path.read_text(encoding="utf-8-sig")).get("zone", [])
         return tuple(replace(_ZONE.validate_python(t), custom=True) for t in tables)
-    except (tomllib.TOMLDecodeError, ValidationError) as e:
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, ValidationError) as e:
         raise ValueError(f"{path}: {e}") from None
 
 

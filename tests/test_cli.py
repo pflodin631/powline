@@ -58,15 +58,15 @@ def test_plan_defaults_to_saturday_and_no_partner(env: Path) -> None:
     mock_all()
     r = runner.invoke(app, ["plan", "jones-pass"])
     assert r.exit_code == 0, r.output
-    assert "I am touring" in (env / "out" / "2026-12-05-jones-pass.md").read_text()
+    assert "I am touring" in (env / "out" / "2026-12-05-jones-pass.md").read_text(encoding="utf-8")
 
 
 def test_export_one_zone_and_all(env: Path) -> None:
     assert runner.invoke(app, ["export", "jones-pass"]).exit_code == 0
-    one = (env / "out" / "powline-jones-pass.gpx").read_text()
+    one = (env / "out" / "powline-jones-pass.gpx").read_text(encoding="utf-8")
     assert "Jones Pass Plan A" in one and "Berthoud" not in one
     assert runner.invoke(app, ["export", "--all"]).exit_code == 0
-    all_ = (env / "out" / "powline-all.gpx").read_text()
+    all_ = (env / "out" / "powline-all.gpx").read_text(encoding="utf-8")
     assert "Berthoud Pass Plan A" in all_ and "Vail" in all_
     assert runner.invoke(app, ["export"]).exit_code != 0
 
@@ -94,11 +94,11 @@ def test_full_flow(env: Path) -> None:
     assert r.exit_code == 0, r.output
     for needle in ("Hidden Valley (RMNP), Saturday Dec 5: score", "- Avalanche danger:", "- Safe aspects:", "- Times:"):
         assert needle in r.output, needle
-    md = (env / "out" / "2026-12-05-hidden-valley.md").read_text()
+    md = (env / "out" / "2026-12-05-hidden-valley.md").read_text(encoding="utf-8")
     for needle in ("Vehicle: Silver sedan", "HARD OVERDUE ALARM: Sat 2026-12-05 14:30"):
         assert needle in md, needle
     assert "checklist" not in md and "packing list" not in md
-    assert (env / "out" / "2026-12-05-hidden-valley.gpx").read_text().count("<wpt") == 2
+    assert (env / "out" / "2026-12-05-hidden-valley.gpx").read_text(encoding="utf-8").count("<wpt") == 2
 
     r = runner.invoke(app, ["log", "hidden-valley", "--date", "2026-12-05", "--quality", "7", "--notes", "wind buff"])
     assert r.exit_code == 0 and "quality 7/10, model" in r.output, r.output

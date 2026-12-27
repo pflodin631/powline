@@ -48,7 +48,7 @@ def plane(slope_deg: float, downhill_deg: float, top_m: float = 3600.0) -> None:
 
 
 def test_custom_zones_load_and_merge_after_the_catalog() -> None:
-    zones_file().write_text(zone_toml(RECON_ZONE))
+    zones_file().write_text(zone_toml(RECON_ZONE), encoding="utf-8")
     zs = all_zones()
     assert zs[-1] == replace(RECON_ZONE, custom=True) and len(zs) == len(BY_SLUG) + 1
 
@@ -58,7 +58,7 @@ def test_custom_zones_load_and_merge_after_the_catalog() -> None:
     [("[[zone]]\nslug = 'x'\n", "validation"), ("[[zone\n", "Expected"), (zone_toml(BY_SLUG["berthoud-pass"]), "slug")],
 )
 def test_bad_custom_zones_file_names_the_file(text: str, why: str, env: Path) -> None:
-    zones_file().write_text(text)
+    zones_file().write_text(text, encoding="utf-8")
     with pytest.raises(ValueError, match=why) as e:
         all_zones()
     assert str(zones_file()) in str(e.value)
@@ -150,7 +150,7 @@ def test_recon_shows_conditions_without_plan_advice() -> None:
 @respx.mock
 def test_custom_recon_zone_in_rank_and_plan(env: Path) -> None:
     mock_all()
-    zones_file().write_text(zone_toml(RECON_ZONE))
+    zones_file().write_text(zone_toml(RECON_ZONE), encoding="utf-8")
     r = runner.invoke(app, ["rank", "--date", "2026-12-05", "-r", "front-range"], env={"COLUMNS": "240"})
     assert r.exit_code == 0 and "Trailhead Meadow (custom)" in r.output
     r = runner.invoke(app, ["plan", "meadow", "--date", "2026-12-05"])

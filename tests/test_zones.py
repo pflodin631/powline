@@ -73,7 +73,7 @@ def test_plan_has_no_unverified_warning(env: Path, fixed_clock: None) -> None:  
     runner.invoke(app, ["sync", "--all"])
     args = ["--date", "2026-12-05", "--partner", "Alex"]
     assert "Unverified zone" not in runner.invoke(app, ["plan", "monarch-pass", *args]).output
-    assert "Unverified zone" not in (env / "out" / "2026-12-05-monarch-pass.md").read_text()
+    assert "Unverified zone" not in (env / "out" / "2026-12-05-monarch-pass.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("z", ZONES, ids=lambda z: z.slug)

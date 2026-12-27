@@ -8,7 +8,9 @@ from .zones import Sport
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8-sig", extra="ignore", env_ignore_empty=True
+    )
 
     telegram_bot_token: str | None = None
     telegram_chat_id: str | None = None
@@ -30,7 +32,7 @@ def default_resort_region() -> str:
         return v
     path = Path(os.environ.get("POWLINE_CONFIG_FILE") or "~/.config/powline/config.toml").expanduser()
     try:
-        v = tomllib.loads(path.read_text()).get("default_resort_region")
-    except (OSError, tomllib.TOMLDecodeError):
+        v = tomllib.loads(path.read_text(encoding="utf-8-sig")).get("default_resort_region")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
         v = None
     return v if isinstance(v, str) and v else "front-range"

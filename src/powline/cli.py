@@ -1,4 +1,5 @@
 import asyncio
+import io
 import re
 import statistics
 import sys
@@ -35,6 +36,11 @@ from .service import (
 )
 from .sources import FORECAST_DAYS, fetch_stations, haversine_km, measure_spot, nearest_station, now_local
 from .zones import Spot, Zone, all_zones, nearest_region, select_zones, zone_toml, zones_file
+
+# Windows pipes and redirects default to a legacy code page that cannot encode ⚠, ° or box characters.
+for _stream in (sys.stdout, sys.stderr):
+    if isinstance(_stream, io.TextIOWrapper):
+        _stream.reconfigure(encoding="utf-8")
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Colorado backcountry ski and snowboard briefings.")
 console = Console()
@@ -286,8 +292,8 @@ def plan(
     a = rows[0][0]
     out = Path(s.output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s))
-    (out / f"{tour}-{zone_slug}.gpx").write_text(briefing.gpx(a, tour))
+    (out / f"{tour}-{zone_slug}.md").write_text(briefing.markdown(a, tour, partner, s), encoding="utf-8")
+    (out / f"{tour}-{zone_slug}.gpx").write_text(briefing.gpx(a, tour), encoding="utf-8")
     console.print(briefing.summary(a, tour), markup=False, highlight=False, soft_wrap=True)
     console.print(f"\nWrote {out}/{tour}-{zone_slug}.md and .gpx")
     if not a.zone.verified:
@@ -309,7 +315,7 @@ def export(
     out = Path(Settings().output_dir)
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"powline-{'all' if all_ else zone_slug}.gpx"
-    path.write_text(briefing.export_gpx(zones))
+    path.write_text(briefing.export_gpx(zones), encoding="utf-8")
     console.print(f"Wrote {path} ({len(zones)} zone{'s' * (len(zones) != 1)})")
 
 
@@ -733,7 +739,7 @@ def add(
     path = zones_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     sep = "\n" if path.exists() and path.stat().st_size else ""
-    with path.open("a") as f:
+    with path.open("a", encoding="utf-8") as f:
         f.write(sep + zone_toml(zone))
     console.print(f"Saved {slug} to {path}. Next: powline plan {slug}", markup=False)
 
@@ -747,4 +753,4 @@ def guide(topic: str = typer.Argument(..., help="Guide to show: caltopo")) -> No
     """Reference guides. caltopo: CalTopo setup and where to place Plan A, Plan B and recon pins for `powline add`."""
     if topic != "caltopo":
         raise typer.BadParameter("unknown guide; choose from: caltopo")
-    console.print(Markdown(CALTOPO_GUIDE.read_text()))
+    console.print(Markdown(CALTOPO_GUIDE.read_text(encoding="utf-8")))

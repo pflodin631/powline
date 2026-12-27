@@ -13,6 +13,7 @@ dependencies = [
     "rich>=15.0.0",
     "shapely>=2.2.0",
     "typer>=0.29.3",
+    "tzdata>=2026.6",
 ]
 
 [project.scripts]
